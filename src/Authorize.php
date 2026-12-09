@@ -267,10 +267,12 @@ final class Authorize {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>飞扬账号 · 登录</title>
+<script>(function(){var t=null;try{t=localStorage.getItem("fy-theme")}catch(e){}if(!t){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}document.documentElement.setAttribute("data-theme",t)})();</script>
 <link rel="stylesheet" href="/assets/fy-ui.css">
 <script src="/assets/qrcode.min.js"></script>
 </head>
 <body>
+<button type="button" class="ef-theme" id="themeBtn" onclick="toggleTheme()">THEME</button>
 <div class="wrap ef-in">
   <div class="eyebrow"><b>// FEIYANG</b> UNIFIED ACCOUNT &nbsp;·&nbsp; 2026</div>
   <div class="brand"><span class="brand-en">SIGN IN</span><span class="brand-cn">登录飞扬账号</span></div>
@@ -316,6 +318,9 @@ final class Authorize {
 </div>
 <script>
 const $ = id => document.getElementById(id);
+function themeLabel(){ $('themeBtn').textContent = (document.documentElement.getAttribute('data-theme')==='light')?'DARK':'LIGHT'; }
+function toggleTheme(){ var t = document.documentElement.getAttribute('data-theme')==='light'?'dark':'light'; document.documentElement.setAttribute('data-theme',t); try{localStorage.setItem('fy-theme',t)}catch(e){} themeLabel(); }
+
 const msg = t => { $('msg').textContent = t || ''; };
 let mode = 'email';
 let qrTimer = null, qrToken = null;

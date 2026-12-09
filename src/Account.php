@@ -87,10 +87,12 @@ final class Account {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>飞扬账号 · 账号中心</title>
+<script>(function(){var t=null;try{t=localStorage.getItem("fy-theme")}catch(e){}if(!t){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}document.documentElement.setAttribute("data-theme",t)})();</script>
 <link rel="stylesheet" href="/assets/fy-ui.css">
 <script src="/assets/qrcode.min.js"></script>
 </head>
 <body>
+<button type="button" class="ef-theme" id="themeBtn" onclick="toggleTheme()">THEME</button>
 <div class="wrap ef-in">
   <div class="eyebrow"><b>// FEIYANG</b> ACCOUNT CENTER &nbsp;·&nbsp; NO.ID</div>
   <div class="headrow">
@@ -154,6 +156,9 @@ final class Account {
 </div>
     <script>
     const \$ = id => document.getElementById(id);
+function themeLabel(){ \$('themeBtn').textContent = (document.documentElement.getAttribute('data-theme')==='light')?'DARK':'LIGHT'; }
+function toggleTheme(){ var t = document.documentElement.getAttribute('data-theme')==='light'?'dark':'light'; document.documentElement.setAttribute('data-theme',t); try{localStorage.setItem('fy-theme',t)}catch(e){} themeLabel(); }
+
     const P = (url, data) => fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data || {}) })
       .then(r => r.json().catch(() => ({})));
     function b64uToBuf(b64) {
@@ -253,21 +258,26 @@ final class Account {
 </body>
 </html>
 HTML;
-        $html = strtr($html, [
-            'AVATAR_CHAR', 'NICK_ATTR', 'NICK', 'ROLE_CN', 'CREATED',
-            'CAMPUS_ATTR', 'PHONE_MASKED', 'EMAIL_VIEW', 'EMAIL_STAT', 'MEMBER_DAYS',
-        ], [
-            htmlspecialchars($avatarChar, ENT_QUOTES),
-            htmlspecialchars($nick, ENT_QUOTES),
-            htmlspecialchars($nick !== '' ? $nick : '飞扬用户', ENT_QUOTES),
-            htmlspecialchars($roleCn, ENT_QUOTES),
-            htmlspecialchars($created, ENT_QUOTES),
-            htmlspecialchars($campus, ENT_QUOTES),
-            htmlspecialchars($phoneMasked, ENT_QUOTES),
-            $emailBound ? '1' : '0',
-            $emailView,
-            (string)$memberDays,
-        ], $html);
+
+        // 占位符替换（strtr 单遍无回扫；输出值均过 htmlspecialchars 防 self-XSS）
+        $emailView = $emailBound
+            ? htmlspecialchars($email, ENT_QUOTES)
+                . ' <button class="ef-btn ghost" onclick="toggleBind()">换绑</button>'
+            : '<span style="color:var(--dim)">未绑定</span> '
+                . '<button class="ef-btn ghost" onclick="toggleBind()">绑定邮箱</button>';
+        $repl = [
+            'AVATAR_CHAR'  => htmlspecialchars($avatarChar, ENT_QUOTES),
+            'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
+            'NICK'         => htmlspecialchars($nick !== '' ? $nick : '飞扬用户', ENT_QUOTES),
+            'ROLE_CN'      => htmlspecialchars($roleCn, ENT_QUOTES),
+            'CREATED'      => htmlspecialchars($created, ENT_QUOTES),
+            'CAMPUS_ATTR'  => htmlspecialchars($campus, ENT_QUOTES),
+            'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
+            'EMAIL_VIEW'   => $emailView,
+            'EMAIL_STAT'   => $emailBound ? '1' : '0',
+            'MEMBER_DAYS'  => (string)$memberDays,
+        ];
+        $html = strtr($html, $repl);
         echo $html;
         exit;
     }
