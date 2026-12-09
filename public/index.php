@@ -36,6 +36,26 @@ if ($route === '') {
     if ($route === 'index.php') { $route = ''; }
 }
 
+// 通行密钥端点：用前缀 if 分派（switch 是松散比较——case 布尔表达式在 route='' 时
+// 会被 '' == false 误匹配，曾致根路径 404）
+if (str_starts_with($route, 'passkey/')) {
+    $pkMethod = [
+        'passkey/register_options' => 'registerOptions',
+        'passkey/login_options'    => 'loginOptions',
+        'passkey/register_verify'  => 'registerVerify',
+        'passkey/login_verify'     => 'loginVerify',
+        'passkey/list'             => 'list',
+        'passkey/delete'           => 'delete',
+        'passkey/setup'            => 'setupPage',
+    ][$route] ?? null;
+    if ($pkMethod === null) { fy_json_out(['error' => 'not_found'], 404); }
+    if (in_array($route, ['passkey/register_verify', 'passkey/login_verify', 'passkey/delete'], true)
+        && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        fy_json_out(['error' => 'method'], 405);
+    }
+    Passkey::$pkMethod();
+}
+
 switch ($route) {
     // ── OIDC 发现与端点 ──
     case '.well-known/openid-configuration':
@@ -132,31 +152,36 @@ switch ($route) {
         QrLogin::poll();
         break;
 
-    // ── 通行密钥（WebAuthn，RP ID=feiyang.ac.cn）──
-    case (str_starts_with($route, 'passkey/')):
-        $pkMethod = [
-            'passkey/register_options' => 'registerOptions',
-            'passkey/login_options'    => 'loginOptions',
-            'passkey/register_verify'  => 'registerVerify',
-            'passkey/login_verify'     => 'loginVerify',
-            'passkey/list'             => 'list',
-            'passkey/delete'           => 'delete',
-            'passkey/setup'            => 'setupPage',
-        ][$route] ?? null;
-        if ($pkMethod === null) { fy_json_out(['error' => 'not_found'], 404); }
-        if (in_array($route, ['passkey/register_verify', 'passkey/login_verify', 'passkey/delete'], true)
-            && $_SERVER['REQUEST_METHOD'] !== 'POST') {
-            fy_json_out(['error' => 'method'], 405);
-        }
-        Passkey::$pkMethod();
-        break;
-
     // ── 管理页 ──
     case 'manage':
         Manage::handle();
         break;
 
     default:
+        // 根路径：浏览器给落地页（链接到登录/通行密钥设置），API 给服务信息 JSON
+        if (str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html')) {
+            // 登录链接：每次渲染生成一次性 PKCE 对（会话在 authorize 页验证码登录时种下；
+            // code 无人兑换会自然过期，不影响登录态）
+            $verifier = fy_b64url_encode(random_bytes(48));
+            $challenge = fy_b64url_encode(hash('sha256', $verifier, true));
+            $base = fy_config()['base_url'];
+            $loginUrl = $base . '/authorize?' . http_build_query([
+                'client_id' => 'focapp', 'response_type' => 'code',
+                'redirect_uri' => 'https://account.feiyang.ac.cn/?route=passkey/setup',
+                'state' => 'landing', 'code_challenge' => $challenge, 'code_challenge_method' => 'S256',
+            ]);
+            header('Content-Type: text/html; charset=UTF-8');
+            echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
+                . '<meta name="viewport" content="width=device-width,initial-scale=1"><title>飞扬账号</title></head>'
+                . '<body style="font-family:system-ui,sans-serif;background:#f7f8fa;display:flex;min-height:100vh;'
+                . 'align-items:center;justify-content:center;margin:0">'
+                . '<div style="text-align:center">'
+                . '<p style="font-size:18px;font-weight:600;color:#242632">飞扬统一身份认证</p>'
+                . '<p><a href="' . htmlspecialchars($loginUrl, ENT_QUOTES) . '">登录飞扬账号</a>　|　'
+                . '<a href="' . htmlspecialchars($base . '/?route=passkey/setup', ENT_QUOTES) . '">通行密钥设置</a></p>'
+                . '</div></body></html>';
+            exit;
+        }
         fy_json_out([
             'service' => 'fy-auth 飞扬统一身份认证',
             'discovery' => fy_config()['base_url'] . '/?route=.well-known/openid-configuration',
