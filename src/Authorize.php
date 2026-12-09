@@ -1,7 +1,9 @@
 <?php
-// Authorize.php — OIDC 授权端点 + 短信登录页 + 登录态会话
-// 流程：GET authorize 校验 client/redirect/PKCE → 有登录态直接发码跳转，无则渲染短信登录页
+// Authorize.php — OIDC 授权端点 + 统一登录页 + 登录态会话 + 邮箱强绑闸门
+// 流程：GET authorize 校验 client/redirect/PKCE → 有登录态先过邮箱闸门再发码，无则渲染登录页
 //       POST sms/send 发验证码（频控沿 fy_sms_log）→ POST sms/verify 验码种会话 → 重放 authorize 发码
+// 邮箱闸门：未绑定邮箱的会话不得进入 /account 或取得 authorization code；绑定页连续两次重发后
+//           才开放隐藏的「暂不绑定邮箱」，且只放行当前 session，下次登录重新强制。
 // 安全：redirect_uri 与登记表逐字匹配；公共客户端强制 S256 PKCE；会话 cookie HttpOnly+Secure+SameSite=Lax
 
 declare(strict_types=1);
@@ -9,6 +11,9 @@ declare(strict_types=1);
 final class Authorize {
 
     private const COOKIE = 'fyauth_sess';
+
+    /** 强制绑定页：首次发送不计入重发；完成第 2 次重发（共 3 次成功发送）才允许跳过 */
+    private const EMAIL_BIND_RESENDS_BEFORE_SKIP = 2;
 
     // ───────────────────── 会话 ─────────────────────
 
@@ -38,7 +43,8 @@ final class Authorize {
         $row = $st->fetch();
         if ($row === false) { return null; }
         $st = fy_db()->prepare(
-            "SELECT i.*, r.role, r.department, r.is_dept_head, u.regtime AS member_since
+            "SELECT i.*, r.role, r.department, r.is_dept_head, u.regtime AS member_since,
+                    s.session_id AS session_hash, s.email_skipped, s.email_bind_sends, s.email_skipped_at
              FROM fy_oidc_sessions s
              JOIN fy_identity i ON i.id = s.identity_id AND i.status='active'
              LEFT JOIN fy_identity_role r ON r.identity_id = i.id
@@ -57,6 +63,34 @@ final class Authorize {
             $st->execute([fy_sha256($raw)]);
         }
         setcookie(self::COOKIE, '', ['expires' => time() - 3600, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+    }
+
+    /** 当前会话的 sha256(cookie)；用于只改本次会话的闸门状态 */
+    private static function currentSessionHash(): string {
+        $raw = $_COOKIE[self::COOKIE] ?? '';
+        return is_string($raw) && preg_match('/^[0-9a-f]{64}$/', $raw) ? fy_sha256($raw) : '';
+    }
+
+    /** 邮箱已绑定（以 identity.email 为准，setEmail 是唯一入口） */
+    private static function emailBound(array $identity): bool {
+        return trim((string)($identity['email'] ?? '')) !== '';
+    }
+
+    /** 本次会话是否仍被强制邮箱闸门拦截 */
+    public static function emailGateRequired(array $identity): bool {
+        return !self::emailBound($identity) && (int)($identity['email_skipped'] ?? 0) !== 1;
+    }
+
+    /** 首次发送不计入重发：完成第 2 次重发后才允许展示跳过按钮 */
+    private static function canSkipEmail(int $bindSends): bool {
+        return max(0, $bindSends - 1) >= self::EMAIL_BIND_RESENDS_BEFORE_SKIP;
+    }
+
+    /** 统一入口：未绑定且未跳过当前会话时，渲染强制绑定页并终止请求 */
+    public static function enforceEmailGate(array $identity, ?string $postLogin, ?array $authorizeParams): void {
+        if (self::emailGateRequired($identity)) {
+            self::renderEmailGate($postLogin, $authorizeParams, $identity);
+        }
     }
 
     // ───────────────────── authorize ─────────────────────
@@ -90,6 +124,7 @@ final class Authorize {
 
         $identity = self::currentIdentity();
         if ($identity === null) { self::renderLoginForAuthorize($params); exit; }
+        self::enforceEmailGate($identity, null, $params);
         self::issueCodeAndRedirect($identity, $client, $redirect, $state, $nonce, $challenge, $challengeMethod);
     }
 
@@ -135,10 +170,29 @@ final class Authorize {
         $email = isset($body['email']) && is_string($body['email']) ? $body['email'] : '';
         $purpose = isset($body['purpose']) && is_string($body['purpose']) ? $body['purpose'] : 'login';
         // bind 用途要求已登录（防未认证者对他人邮箱滥发）
-        if ($purpose === 'bind' && self::currentIdentity() === null) {
+        $identity = $purpose === 'bind' ? self::currentIdentity() : null;
+        if ($purpose === 'bind' && $identity === null) {
             fy_json_out(['success' => false, 'status' => 'unauthorized'], 401);
         }
-        fy_json_out(EmailAuth::send($email, $purpose));
+        $result = EmailAuth::send($email, $purpose);
+
+        // 强绑闸门：只对「未绑定且未跳过」的当前会话计发送次数，服务端决定隐藏按钮能否出现
+        $gateActive = $identity !== null && self::emailGateRequired($identity);
+        if ($gateActive) {
+            $sends = (int)($identity['email_bind_sends'] ?? 0);
+            if (!empty($result['success'])) {
+                $hash = self::currentSessionHash();
+                if ($hash !== '') {
+                    $st = fy_db()->prepare(
+                        "UPDATE fy_oidc_sessions SET email_bind_sends = email_bind_sends + 1 WHERE session_id = ?");
+                    $st->execute([$hash]);
+                    $sends++;
+                }
+            }
+            $result['email_bind_sends'] = $sends;
+            $result['can_skip_email'] = self::canSkipEmail($sends);
+        }
+        fy_json_out($result);
     }
 
     /** 邮箱验证码登录：只认已绑定身份（邮箱不建号，绑定走 bind 流程） */
@@ -196,6 +250,26 @@ final class Authorize {
         fy_json_out(['success' => true, 'status' => 'bound', 'sub' => (string)$identity['id']]);
     }
 
+    /** 已重发两次后才可用：只跳过当前会话，下次登录重新强制绑定 */
+    public static function emailSkip(): void {
+        $identity = self::currentIdentity();
+        if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
+        if (self::emailBound($identity)) { fy_json_out(['success' => false, 'status' => 'already_bound'], 409); }
+        if ((int)($identity['email_skipped'] ?? 0) === 1) {
+            fy_json_out(['success' => true, 'status' => 'already_skipped']);
+        }
+        if (!self::canSkipEmail((int)($identity['email_bind_sends'] ?? 0))) {
+            fy_json_out(['success' => false, 'status' => 'too_early'], 403);
+        }
+        $hash = self::currentSessionHash();
+        if ($hash === '') { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
+        $st = fy_db()->prepare(
+            "UPDATE fy_oidc_sessions SET email_skipped = 1, email_skipped_at = NOW()
+             WHERE session_id = ? AND email_skipped = 0");
+        $st->execute([$hash]);
+        fy_json_out(['success' => true, 'status' => 'skipped']);
+    }
+
     // ───────────────────── 短信发码 / 验码 ─────────────────────
 
     public static function smsSend(): void {
@@ -245,6 +319,101 @@ final class Authorize {
     public static function logout(): void {
         self::clearSession();
         fy_json_out(['success' => true]);
+    }
+
+    /** 强制邮箱绑定页：服务端拦截 authorize/账号中心后渲染，状态全部以当前会话为准 */
+    private static function renderEmailGate(?string $postLogin, ?array $authorizeParams, array $identity): void {
+        header('Content-Type: text/html; charset=UTF-8');
+        header('X-Frame-Options: DENY');
+        header('Cache-Control: no-store');
+        // $authorizeParams 仅用于说明来源；authorize 场景直接 reload 当前 URL 复用原参数
+        $canSkip = self::canSkipEmail((int)($identity['email_bind_sends'] ?? 0));
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>飞扬账号 · 绑定邮箱</title>
+<script>(function(){var t=null;try{t=localStorage.getItem("fy-theme")}catch(e){}if(!t){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}document.documentElement.setAttribute("data-theme",t)})();</script>
+<link rel="stylesheet" href="/assets/fy-ui.css">
+</head>
+<body class="center-screen">
+<button type="button" class="ef-theme" id="themeBtn" onclick="toggleTheme()">THEME</button>
+<div class="wrap ef-in">
+  <div class="eyebrow"><b>// FEIYANG</b> EMAIL REQUIRED · 安全校验</div>
+  <div class="brand"><span class="brand-en">VERIFY EMAIL</span><span class="brand-cn">请先绑定邮箱</span></div>
+  <div class="sub">为保障账号找回与通知送达，使用飞扬账号前需验证并绑定邮箱。</div>
+  <form id="gf" onsubmit="return submitBind(event)">
+    <input class="ef-input" id="gemail" type="email" maxlength="254" placeholder="邮箱地址" autocomplete="email">
+    <div class="row">
+      <input class="ef-input" id="gcode" type="text" maxlength="6" placeholder="邮件验证码" inputmode="numeric">
+      <button type="button" class="ef-btn ghost" id="gsend" onclick="sendGateCode()">发送验证码</button>
+    </div>
+    <button type="submit" class="ef-btn block" id="gbind">确认绑定并继续</button>
+    <button type="button" class="ef-btn ghost block" id="gskip" style="display:none;margin-top:10px" onclick="skipBind()">暂不绑定邮箱</button>
+    <div class="ef-msg" id="gmsg"></div>
+  </form>
+  <div class="foot ef-eyebrow"><b>// SCU</b> FEIYANG CLUB · 统一身份认证</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const POST_LOGIN = POST_LOGIN_JSON;
+const CAN_SKIP_INITIAL = CAN_SKIP_JSON;
+function themeLabel(){ $('themeBtn').textContent = (document.documentElement.getAttribute('data-theme')==='light')?'DARK':'LIGHT'; }
+function toggleTheme(){ var t = document.documentElement.getAttribute('data-theme')==='light'?'dark':'light'; document.documentElement.setAttribute('data-theme',t); try{localStorage.setItem('fy-theme',t)}catch(e){} themeLabel(); }
+const gmsg = t => { $('gmsg').textContent = t || ''; };
+async function post(url, data) {
+  const r = await fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+function done() { if (POST_LOGIN) location.href = POST_LOGIN; else location.reload(); }
+function showSkip() {
+  $('gskip').style.display = 'block';
+  gmsg('邮件投递可能有延迟；你可以重试、换一个邮箱，或本次暂不绑定（下次登录仍需绑定）。');
+}
+function countdown(btn) {
+  btn.disabled = true; let left = 60;
+  const t = setInterval(() => { btn.textContent = left + 's'; if (--left < 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } }, 1000);
+}
+async function sendGateCode() {
+  const email = $('gemail').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { gmsg('请输入正确的邮箱地址'); return; }
+  const btn = $('gsend'); btn.disabled = true;
+  const { body } = await post('?route=email/send', { email, purpose: 'bind' });
+  if (body.can_skip_email) showSkip();
+  if (body.success) { if (!body.can_skip_email) gmsg('验证码已发送，请查收邮件'); countdown(btn); }
+  else { if (!body.can_skip_email) gmsg({ too_frequent:'发送太频繁，请稍后再试', hourly_limit:'发送次数已达上限，请 1 小时后再试', mail_failed:'邮件发送失败，请稍后重试' }[body.status] || '发送失败'); btn.disabled = false; }
+}
+async function submitBind(e) {
+  e.preventDefault();
+  const email = $('gemail').value.trim(), code = $('gcode').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) { gmsg('请填写邮箱和 6 位验证码'); return false; }
+  $('gbind').disabled = true; gmsg('');
+  const { body } = await post('?route=email/bind', { email, code });
+  if (body.success) { done(); return false; }
+  gmsg({ email_taken:'该邮箱已被其他账号绑定', invalid_code:'验证码错误或已过期', locked:'尝试次数过多，请稍后再试' }[body.status] || '绑定失败');
+  $('gbind').disabled = false;
+  return false;
+}
+async function skipBind() {
+  if (!confirm('本次跳过邮箱绑定；下次登录仍会要求绑定。确认继续？')) return;
+  const { body } = await post('?route=email/skip', {});
+  if (body.success) { done(); return; }
+  gmsg({ too_early:'请稍后再试', unauthorized:'登录已失效，请重新登录' }[body.status] || '操作失败');
+}
+themeLabel();
+if (CAN_SKIP_INITIAL) showSkip();
+</script>
+</body>
+</html>
+HTML;
+        $html = strtr($html, [
+            'POST_LOGIN_JSON' => json_encode($postLogin ?? null),
+            'CAN_SKIP_JSON'   => $canSkip ? 'true' : 'false',
+        ]);
+        echo $html;
+        exit;
     }
 
     // ───────────────────── 登录页 ─────────────────────

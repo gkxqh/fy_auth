@@ -5,8 +5,8 @@
 // 不要用 date()/time() 拼过期时间进库（见 focapi phonesend.php 同款注释）。
 
 return [
-    'base_url'   => 'https://auth.feiyang.ac.cn',
-    'issuer'     => 'https://auth.feiyang.ac.cn',
+    'base_url'   => 'https://account.feiyang.ac.cn',
+    'issuer'     => 'https://account.feiyang.ac.cn',
 
     'db' => [
         'host'     => 'mysql',       // ECS 上与 focapi 同一 mysql 容器；同一 foc 库

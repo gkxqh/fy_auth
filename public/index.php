@@ -134,6 +134,11 @@ switch ($route) {
         Authorize::emailBind();
         break;
 
+    case 'email/skip':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        Authorize::emailSkip();
+        break;
+
     case 'logout':
         Authorize::logout();
         break;

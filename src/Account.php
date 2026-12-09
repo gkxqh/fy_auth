@@ -1,7 +1,8 @@
 <?php
 // Account.php — 账号中心（v1）：资料 / 安全（通行密钥+邮箱绑定+会话撤销）/ 我的服务。
 // 分流（Google 风格）：根路径未登录 → 统一登录页（登录后回 /account）；已登录 → 本页。
-// 授权应用列表、强制邮箱绑定状态机、微信小程序码扫码 = 后续批次。
+// 邮箱强绑闸门由 Authorize::enforceEmailGate() 统一拦截；本次已跳过者仍可进入本页补绑。
+// 授权应用列表、微信小程序码扫码 = 后续批次。
 
 declare(strict_types=1);
 
@@ -14,6 +15,7 @@ final class Account {
             Authorize::renderLogin('/account', null);
             return;   // renderLogin 自身 echo+exit 兜底，此处再 return 防落 renderPage(null)
         }
+        Authorize::enforceEmailGate($identity, '/account', null);
         if ($isRoot) {
             header('Location: /account');
             exit;
