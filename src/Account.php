@@ -106,6 +106,21 @@ final class Account {
     <div class="ef-stat"><div class="num">MEMBER_DAYS</div><div class="lab">DAYS · 加入天数</div></div>
   </div>
 
+  <div class="ac">
+    <div class="ac-nav">
+      <button type="button" class="ac-item on" data-cat="profile" onclick="switchCat('profile')"><span class="en">//   <div class="ef-sec">
+    <div class="ef-sec-title"><span class="en">// PROFILE</span><span class="cn">个人资料</span></div>
+    <div class="ef-kv"><span class="k">昵称</span><span class="v"><input class="ef-input" id="nick" value="NICK_ATTR" maxlength="64"></span></div>
+    <div class="ef-kv"><span class="k">校区</span><span class="v"><input class="ef-input" id="campus" value="CAMPUS_ATTR" maxlength="10" placeholder="江安/望江/华西"></span></div>
+    <div class="ef-kv"><span class="k">手机号</span><span class="v">PHONE_MASKED</span></div>
+    <div class="ef-kv"><span class="k">保存</span><span class="v"><button class="ef-btn" onclick="saveProfile()">保存修改</button></span></div>
+    <div class="ef-msg" id="pm"></div>
+  </div>ILE</span>个人资料</button>
+      <button type="button" class="ac-item" data-cat="security" onclick="switchCat('security')"><span class="en">// SECURITY</span>安全与登录</button>
+      <button type="button" class="ac-item" data-cat="services" onclick="switchCat('services')"><span class="en">// SERVICES</span>我的服务</button>
+    </div>
+    <div class="ac-panels">
+      <div class="ac-panel on" id="panel-profile">
   <div class="ef-sec">
     <div class="ef-sec-title"><span class="en">// PROFILE</span><span class="cn">个人资料</span></div>
     <div class="ef-kv"><span class="k">昵称</span><span class="v"><input class="ef-input" id="nick" value="NICK_ATTR" maxlength="64"></span></div>
@@ -114,7 +129,8 @@ final class Account {
     <div class="ef-kv"><span class="k">保存</span><span class="v"><button class="ef-btn" onclick="saveProfile()">保存修改</button></span></div>
     <div class="ef-msg" id="pm"></div>
   </div>
-
+      </div>
+      <div class="ac-panel" id="panel-security">
   <div class="ef-sec">
     <div class="ef-sec-title"><span class="en">// EMAIL</span><span class="cn">邮箱</span></div>
     <div class="ef-kv"><span class="k">绑定邮箱</span><span class="v" id="emailView">EMAIL_VIEW</span></div>
@@ -126,7 +142,6 @@ final class Account {
     </div>
     <div class="ef-msg" id="bm"></div>
   </div>
-
   <div class="ef-sec">
     <div class="ef-sec-title"><span class="en">// PASSKEYS</span><span class="cn">通行密钥</span></div>
     <div id="pkList"><div class="ef-row"><span class="body"><small>加载中…</small></span></div></div>
@@ -136,7 +151,6 @@ final class Account {
     </div>
     <div class="ef-msg" id="pkm"></div>
   </div>
-
   <div class="ef-sec">
     <div class="ef-sec-title"><span class="en">// SERVICES</span><span class="cn">我的服务</span></div>
     <div class="ef-row"><span class="no">01</span><span class="body"><b>云上飞扬</b><small>报修 · 活动 · 网页版</small></span><a class="ef-btn ghost" href="https://app.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
@@ -146,12 +160,16 @@ final class Account {
     <div class="ef-row"><span class="no">05</span><span class="body"><b>飞扬 Wiki</b><small>维修知识库</small></span><a class="ef-btn ghost" href="https://wiki.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
     <div class="ef-row"><span class="no">06</span><span class="body"><b>飞扬云盘</b><small>文件存储</small></span><a class="ef-btn ghost" href="https://pan.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
   </div>
-
+      </div>
+      <div class="ac-panel" id="panel-services">
   <div class="ef-sec">
     <div class="ef-sec-title"><span class="en">// SESSION</span><span class="cn">会话</span></div>
     <div class="ef-kv"><span class="k">退出登录（本设备）</span><span class="v"><button class="ef-btn ghost" onclick="logoutThis()">退出登录</button></span></div>
     <div class="ef-kv"><span class="k">退出所有设备</span><span class="v"><button class="ef-btn danger" onclick="revokeAll()">全部退出</button></span></div>
     <div class="ef-msg" id="sm"></div>
+  </div>
+      </div>
+    </div>
   </div>
 
   <div class="foot ef-eyebrow"><b>// SCU</b> FEIYANG CLUB · 统一身份认证</div>
@@ -250,6 +268,10 @@ function toggleTheme(){ var t = document.documentElement.getAttribute('data-them
       if (!confirm('退出所有设备（包括本机）？通行密钥不受影响，可重新登录。')) return;
       const { body } = await P('?route=account/sessions_revoke', {});
       if (body.success) location.href = '/';
+    }
+    function switchCat(cat) {
+      document.querySelectorAll('.ac-item').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
+      document.querySelectorAll('.ac-panel').forEach(pp => pp.classList.toggle('on', pp.id === 'panel-' + cat));
     }
     async function logoutThis() {
       const { body } = await P('?route=account/logout', {});
