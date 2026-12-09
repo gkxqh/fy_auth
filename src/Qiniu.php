@@ -7,12 +7,14 @@ declare(strict_types=1);
 final class Qiniu {
 
     private static function urlsafeB64(string $bin): string {
-        return rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');
+        // 七牛 base64_urlSafeEncode：仅替换 +/，保留 = 填充
+        return strtr(base64_encode($bin), '+/', '-_');
     }
 
     private static function sign(string $data): string {
+        // 与 SDK Auth::sign 一致：AK:base64_urlsafe(hmac_sha1)
         $c = fy_config()['qiniu'];
-        return self::urlsafeB64(hash_hmac('sha1', $data, (string)$c['secretKey'], true));
+        return (string)$c['accessKey'] . ':' . self::urlsafeB64(hash_hmac('sha1', $data, (string)$c['secretKey'], true));
     }
 
     private static function baseUrl(): string {
