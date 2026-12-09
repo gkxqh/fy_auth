@@ -81,7 +81,7 @@ final class Passkey {
         self::challengeSave($webauthn, 'register', (int)$identity['id']);
         header('Content-Type: application/json; charset=UTF-8');
         header('Cache-Control: no-store');
-        echo json_encode(['success' => true, 'options' => json_decode((string)$args)], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['success' => true, 'options' => $args], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -169,7 +169,7 @@ final class Passkey {
         self::challengeSave($webauthn, 'login', null);
         header('Content-Type: application/json; charset=UTF-8');
         header('Cache-Control: no-store');
-        echo json_encode(['success' => true, 'options' => json_decode((string)$args)], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['success' => true, 'options' => $args], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
