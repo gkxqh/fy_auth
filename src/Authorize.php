@@ -361,11 +361,12 @@ async function passkeyLogin() {
     const { body } = await post('?route=passkey/login_options', {});
     if (!body.success) throw new Error(body.status || 'options');
     const opts = body.options.publicKey;
-    opts.challenge = b64uToBuf(body.challenge);
+    opts.challenge = b64uToBuf(opts.challenge);
     opts.userVerification = 'required';
     const cred = await navigator.credentials.get({ publicKey: opts });
     const r = await post('?route=passkey/login_verify', { credential: {
       id: cred.id,
+      credentialId: bufToB64u(cred.rawId),
       rawId: bufToB64u(cred.rawId),
       clientDataJSON: bufToB64u(cred.response.clientDataJSON),
       authenticatorData: bufToB64u(cred.response.authenticatorData),
