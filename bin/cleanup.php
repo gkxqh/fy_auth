@@ -15,6 +15,7 @@ $jobs = [
     'sessions'      => ["DELETE FROM fy_oidc_sessions WHERE expires_at < NOW()", 0],
     'sms_codes'     => ["DELETE FROM fy_oauth_sms_codes WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 DAY)", 1],
     'email_codes'   => ["DELETE FROM fy_oauth_email_codes WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 DAY)", 1],
+    'webauthn_challenges' => ["DELETE FROM fy_oauth_webauthn_challenges WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 DAY)", 1],
     'access_tokens' => ["DELETE FROM fy_oauth_access_tokens WHERE expires_at < DATE_SUB(NOW(), INTERVAL 30 DAY)", 30],
     'refresh_tokens'=> ["DELETE FROM fy_oauth_refresh_tokens WHERE expires_at < DATE_SUB(NOW(), INTERVAL 90 DAY)", 90],
     'rate_guard'    => ["DELETE FROM fy_oauth_rate_guard WHERE bucket < DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 2 DAY), '%Y%m%d%H')", 2],

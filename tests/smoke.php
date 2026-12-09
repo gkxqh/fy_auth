@@ -19,7 +19,7 @@
 declare(strict_types=1);
 
 $_SERVER['HTTPS'] = 'on';
-$_SERVER['HTTP_HOST'] = parse_url(getenv('FYAUTH_BASE') ?: 'https://account.feiyang.ac.cn', PHP_URL_HOST) ?: 'auth.feiyang.ac.cn';
+$_SERVER['HTTP_HOST'] = parse_url(getenv('FYAUTH_BASE') ?: 'https://account.feiyang.ac.cn', PHP_URL_HOST) ?: 'account.feiyang.ac.cn';
 
 $appDir = getenv('FYAUTH_APP_DIR') ?: '/www/sites/auth.feiyang.ac.cn/app';
 require $appDir . '/src/bootstrap.php';
