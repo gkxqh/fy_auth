@@ -1,0 +1,123 @@
+<?php
+// index.php — fy_auth 唯一入口。路由沿用本仓库 ?route= 约定（newrepair 同款），
+// OIDC 端点 URL 经 discovery 发布，标准客户端不受路径风格影响。
+
+declare(strict_types=1);
+
+require __DIR__ . '/../src/bootstrap.php';
+require __DIR__ . '/../src/Jwt.php';
+require __DIR__ . '/../src/Identity.php';
+require __DIR__ . '/../src/SmsAuth.php';
+require __DIR__ . '/../src/Wechat.php';
+require __DIR__ . '/../src/TokenService.php';
+require __DIR__ . '/../src/Authorize.php';
+require __DIR__ . '/../src/QrLogin.php';
+require __DIR__ . '/../src/Verify.php';
+require __DIR__ . '/../src/Manage.php';
+
+// CORS：资源端点允许跨域读取（App Web 版/积分门户等浏览器端需要）
+header("Access-Control-Allow-Origin: *");
+header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
+header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
+header("Cache-Control: no-store");
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit(0); }
+
+// 路由解析：优先 ?route=（与仓库其他后端一致），否则取 REQUEST_URI 路径（标准 OIDC 路径风格）
+$route = isset($_GET['route']) && is_string($_GET['route']) ? $_GET['route'] : '';
+if ($route === '') {
+    $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+    $route = is_string($path) ? trim($path, '/') : '';
+    if ($route === 'index.php') { $route = ''; }
+}
+
+switch ($route) {
+    // ── OIDC 发现与端点 ──
+    case '.well-known/openid-configuration':
+        $cfg = fy_config();
+        fy_json_out([
+            'issuer' => $cfg['issuer'],
+            'authorization_endpoint' => $cfg['base_url'] . '/?route=authorize',
+            'token_endpoint' => $cfg['base_url'] . '/?route=token',
+            'userinfo_endpoint' => $cfg['base_url'] . '/?route=userinfo',
+            'jwks_uri' => $cfg['base_url'] . '/?route=jwks',
+            'end_session_endpoint' => $cfg['base_url'] . '/?route=logout',
+            'response_types_supported' => ['code'],
+            'grant_types_supported' => ['authorization_code', 'refresh_token', 'fy_sms', 'fy_wechat_mp', 'fy_qr'],
+            'code_challenge_methods_supported' => ['S256'],
+            'scopes_supported' => ['openid', 'profile', 'fy_role'],
+            'subject_types_supported' => ['public'],
+            'id_token_signing_alg_values_supported' => ['RS256'],
+            'token_endpoint_auth_methods_supported' => ['client_secret_post', 'client_secret_basic'],
+            'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'nickname', 'campus', 'email',
+                'fy_role', 'fy_department', 'fy_dept_head'],
+        ]);
+        break;
+
+    case 'authorize':
+        Authorize::handle();   // GET 渲染登录页或发码跳转；POST 同路径校验（body 参数）
+        break;
+
+    case 'token':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'invalid_request'], 405); }
+        TokenService::handleToken(fy_json_body());
+        break;
+
+    case 'userinfo':
+        $identity = Verify::identityFromBearer();
+        if ($identity === null) { fy_json_out(['error' => 'invalid_token'], 401); }
+        fy_json_out([
+            'sub' => (string)$identity['id'],
+            'nickname' => $identity['nickname'],
+            'campus' => $identity['campus'],
+            'fy_role' => $identity['role'] ?? 'user',
+            'fy_department' => $identity['department'] ?? '无',
+            'fy_dept_head' => (int)($identity['is_dept_head'] ?? 0),
+        ]);
+        break;
+
+    case 'jwks':
+        fy_json_out(Jwt::jwks());
+        break;
+
+    // ── 登录页辅助 ──
+    case 'sms/send':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        Authorize::smsSend();
+        break;
+
+    case 'sms/verify':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        Authorize::smsVerify();
+        break;
+
+    case 'logout':
+        Authorize::logout();
+        break;
+
+    // ── 扫码登录（二维码格式与存量 App 一致：[fylogin];session_id） ──
+    case 'qr/create':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        QrLogin::create();
+        break;
+
+    case 'qr/confirm':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        QrLogin::confirm();
+        break;
+
+    case 'qr/poll':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        QrLogin::poll();
+        break;
+
+    // ── 管理页 ──
+    case 'manage':
+        Manage::handle();
+        break;
+
+    default:
+        fy_json_out([
+            'service' => 'fy-auth 飞扬统一身份认证',
+            'discovery' => fy_config()['base_url'] . '/?route=.well-known/openid-configuration',
+        ]);
+}

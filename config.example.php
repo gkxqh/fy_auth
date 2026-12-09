@@ -1,0 +1,67 @@
+<?php
+// fy_auth 配置基准样例 —— 部署时复制为 config.php 并填真实值。
+// config.php 严禁入库；密钥文件（JWT RSA）放 webroot 之外。
+// 时区注意：PHP 容器为 UTC、MySQL 为 +08:00，一切与 NOW() 比较的时间一律用 MySQL NOW() 写入，
+// 不要用 date()/time() 拼过期时间进库（见 focapi phonesend.php 同款注释）。
+
+return [
+    'base_url'   => 'https://auth.feiyang.ac.cn',
+    'issuer'     => 'https://auth.feiyang.ac.cn',
+
+    'db' => [
+        'host'     => 'mysql',       // ECS 上与 focapi 同一 mysql 容器；同一 foc 库
+        'dbname'   => 'foc',
+        'username' => 'foc',
+        'password' => 'REPLACE_ME',
+    ],
+
+    // RS256 密钥对：openssl genrsa -out jwt_private.pem 2048 && openssl rsa -in jwt_private.pem -pubout -out jwt_public.pem
+    // 放在 /www/sites/auth.feiyang.ac.cn/keys/（webroot 之外），属主只读
+    'jwt_private_key' => '/www/sites/auth.feiyang.ac.cn/keys/jwt_private.pem',
+    'jwt_public_key'  => '/www/sites/auth.feiyang.ac.cn/keys/jwt_public.pem',
+    'jwt_kid'         => 'fyauth-2026-12',   // 轮换密钥时改 kid 并保留旧公钥于 JWKS
+
+    // 令牌时效
+    'access_ttl'    => 900,        // 15 分钟
+    'id_token_ttl'  => 3600,
+    'refresh_ttl'   => 2592000,    // 30 天
+    'auth_code_ttl' => 600,        // 10 分钟
+    'session_ttl'   => 2592000,    // authorize 页登录态 cookie 30 天
+    'sms_code_ttl'  => 600,
+
+    // 管理页会话签名密钥（随机 32 字节 hex）
+    'manage_secret' => 'REPLACE_ME_RANDOM_HEX',
+
+    // 短信：与 focapi 同一阿里云账号与模板（模板 code 见 focapi config.php sms.template_ids）
+    'sms' => [
+        'access_key_id'     => 'REPLACE_ME',
+        'access_key_secret' => 'REPLACE_ME',
+        'sign_name'         => '速通互联验证码',
+        'template_code'     => 'REPLACE_ME',     // verification 模板
+        'template_param_min'=> '10',
+    ],
+
+    // 微信小程序（与 focapi config.php wechat 相同值）
+    'wechat' => [
+        'app_id'     => 'REPLACE_ME',
+        'app_secret' => 'REPLACE_ME',
+        'api_url'    => 'https://api.weixin.qq.com/sns/jscode2session',
+    ],
+
+    // 首方客户端（App/小程序/网页后端）：机密客户端，secret 走 token 端点直连 grant
+    // 标准授权码客户端（后台/积分门户/云盘跳转）：redirect_uris 每行一个，精确匹配
+    'default_clients' => [
+        'focapp' => [
+            'name' => '云上飞扬 App/网页',
+            'confidential' => true,
+        ],
+        'fymp' => [
+            'name' => '云上飞扬小程序',
+            'confidential' => true,
+        ],
+        'newrepair' => [
+            'name' => '飞扬大修 newrepair',
+            'confidential' => true,
+        ],
+    ],
+];
