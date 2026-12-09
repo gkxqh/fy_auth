@@ -86,7 +86,7 @@ final class Authorize {
         }
 
         $identity = self::currentIdentity();
-        if ($identity === null) { self::renderLogin($params); exit; }
+        if ($identity === null) { self::renderLoginForAuthorize($params); exit; }
         self::issueCodeAndRedirect($identity, $client, $redirect, $state, $nonce, $challenge, $challengeMethod);
     }
 
@@ -258,6 +258,7 @@ final class Authorize {
      */
     public static function renderLogin(?string $postLogin, ?array $authorizeParams): void {
         header('Content-Type: text/html; charset=UTF-8');
+        header('X-Frame-Options: DENY');
         header('Cache-Control: no-store');
         $html = <<<'HTML'
 <!DOCTYPE html>

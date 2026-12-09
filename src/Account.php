@@ -12,6 +12,7 @@ final class Account {
         $identity = Authorize::currentIdentity();
         if ($identity === null) {
             Authorize::renderLogin('/account', null);
+            return;   // renderLogin 自身 echo+exit 兜底，此处再 return 防落 renderPage(null)
         }
         if ($isRoot) {
             header('Location: /account');
@@ -54,6 +55,7 @@ final class Account {
     private static function renderPage(array $identity): void {
         header('Content-Type: text/html; charset=UTF-8');
         header('Cache-Control: no-store');
+        header('X-Frame-Options: DENY');
 
         $nick = (string)($identity['nickname'] ?? '');
         $roleCn = ['user' => '普通用户', 'technician' => '技术员', 'admin' => '管理员'][($identity['role'] ?? 'user')] ?? '普通用户';
@@ -229,7 +231,11 @@ async function loadPk() {
   for (const k of body.passkeys) {
     const row = document.createElement('div'); row.className = 'pk';
     const info = document.createElement('div');
-    info.innerHTML = '<b>' + (k.name || ('密钥 #' + k.id)) + '</b><small>' + (k.last_used_at ? '最近使用 ' + k.last_used_at : '从未使用') + '</small>';
+    const nm = document.createElement('b');
+    nm.textContent = k.name || ('密钥 #' + k.id);
+    const sm = document.createElement('small');
+    sm.textContent = k.last_used_at ? ('最近使用 ' + k.last_used_at) : '从未使用';
+    info.appendChild(nm); info.appendChild(sm);
     const del = document.createElement('button'); del.className = 'ghost'; del.textContent = '删除';
     del.onclick = async () => {
       if (!confirm('删除后对应设备将无法免密登录，确认？')) return;
@@ -290,7 +296,7 @@ HTML;
             'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
             'EMAIL_VIEW'   => $emailView,
         ];
-        $html = str_replace(array_keys($repl), array_values($repl), $html);
+        $html = strtr($html, $repl);   // strtr 单遍替换：用户值不会被再次扫描（NICK/NICK_ATTR 前缀竞态已消除）
         echo $html;
         exit;
     }
