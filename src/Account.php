@@ -196,7 +196,8 @@ final class Account {
     async function loadPk() {
       const { body } = await P('?route=passkey/list', {});
       const el = \$('pkList'); el.innerHTML = '';
-      if (!body.success || !body.passkeys.length) { el.innerHTML = '<div class="pk"><small>尚未注册通行密钥——注册后可在任意设备免密登录</small></div>'; return; }
+      if (!body.success || !body.passkeys.length) { $('statPk').textContent = '0'; el.innerHTML = '<div class="pk"><small>尚未注册通行密钥——注册后可在任意设备免密登录</small></div>'; return; }
+  $('statPk').textContent = String(body.passkeys.length);
       for (const k of body.passkeys) {
         const row = document.createElement('div'); row.className = 'pk';
         const info = document.createElement('div');
@@ -243,14 +244,18 @@ final class Account {
       const { body } = await P('?route=account/sessions_revoke', {});
       if (body.success) location.href = '/';
     }
+    async function logoutThis() {
+      const { body } = await P('?route=account/logout', {});
+      if (body.success) location.href = '/';
+    }
     loadPk();
     </script>
 </body>
 </html>
 HTML;
-        $html = str_replace([
+        $html = strtr($html, [
             'AVATAR_CHAR', 'NICK_ATTR', 'NICK', 'ROLE_CN', 'CREATED',
-            'CAMPUS_ATTR', 'PHONE_MASKED', 'EMAIL_STAT', 'MEMBER_DAYS',
+            'CAMPUS_ATTR', 'PHONE_MASKED', 'EMAIL_VIEW', 'EMAIL_STAT', 'MEMBER_DAYS',
         ], [
             htmlspecialchars($avatarChar, ENT_QUOTES),
             htmlspecialchars($nick, ENT_QUOTES),
@@ -260,6 +265,7 @@ HTML;
             htmlspecialchars($campus, ENT_QUOTES),
             htmlspecialchars($phoneMasked, ENT_QUOTES),
             $emailBound ? '1' : '0',
+            $emailView,
             (string)$memberDays,
         ], $html);
         echo $html;
