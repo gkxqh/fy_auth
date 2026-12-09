@@ -81,15 +81,19 @@ SELECT
         AND u.role <> 'admin'
         AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid COLLATE utf8mb4_0900_ai_ci FROM fy_admins))
   ) x) AS src_rows,
-  (SELECT COUNT(DISTINCT mail) FROM (
-      SELECT LOWER(TRIM(u.email)) AS mail
-      FROM fy_users u
-      JOIN fy_identity_links l ON l.fy_user_id = u.id AND l.is_primary = 1
-      JOIN fy_identity i ON i.id = l.identity_id AND i.status = 'active'
-      WHERE u.email IS NOT NULL AND u.email <> ''
-        AND u.email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
-        AND u.email_status = 'verified' AND u.status = 'verified' AND u.immed = 1
-        AND u.role <> 'admin'
-        AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid COLLATE utf8mb4_0900_ai_ci FROM fy_admins))
+  (SELECT COUNT(*) FROM (
+      SELECT mail, COUNT(DISTINCT identity_id) AS n
+      FROM (
+        SELECT LOWER(TRIM(u.email)) AS mail, l.identity_id
+        FROM fy_users u
+        JOIN fy_identity_links l ON l.fy_user_id = u.id AND l.is_primary = 1
+        JOIN fy_identity i ON i.id = l.identity_id AND i.status = 'active'
+        WHERE u.email IS NOT NULL AND u.email <> ''
+          AND u.email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
+          AND u.email_status = 'verified' AND u.status = 'verified' AND u.immed = 1
+          AND u.role <> 'admin'
+          AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid COLLATE utf8mb4_0900_ai_ci FROM fy_admins))
+      ) s
+      GROUP BY mail HAVING n = 1
   ) x) AS uniq_mails,
   (SELECT COUNT(*) FROM fy_identity_bindings WHERE provider = 'email') AS bound_rows;
