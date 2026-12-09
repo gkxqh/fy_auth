@@ -1,51 +1,45 @@
 # OpenResty 站点配置样例 —— /usr/local/openresty/nginx/conf/conf.d/auth.feiyang.ac.cn.conf
-# 部署位置：ECS 1Panel OpenResty 容器内（参照 admin.feiyang.ac.cn.conf 与 focapi 站点写法）
-# 前置：DNS 加 auth.feiyang.ac.cn CNAME → feiyang.ac.cn；证书复用 *.feiyang.ac.cn 泛域名证书
-# 站点目录：/www/sites/auth.feiyang.ac.cn/index/（public/ 内容为其下文件）
-#   实际布局建议：webroot=/www/sites/auth.feiyang.ac.cn/index，即 public/ 下的 index.php 放在 webroot 根；
-#   src/ 与 config.php 放上一级 /www/sites/auth.feiyang.ac.cn/app/（webroot 之外，不可被 HTTP 读取）
+# 部署位置：ECS 1Panel OpenResty 容器内（2026-12-09 实测版本，与线上一致）
+# 前置：DNS 给 auth.feiyang.ac.cn 加 A 47.102.111.132（或 CNAME feiyang.ac.cn）；证书复用 admin 站泛域名
+# 目录布局：
+#   webroot = /www/sites/auth.feiyang.ac.cn/index      （只放 public/index.php）
+#   源码    = /www/sites/auth.feiyang.ac.cn/app/src    （webroot 之外，HTTP 不可达）
+#   配置    = /www/sites/auth.feiyang.ac.cn/app/config.php（640 root:1000）
+#   另有软链 /www/sites/auth.feiyang.ac.cn/src -> app/src（入口按 __DIR__/../src 加载）
 
 server {
     listen 80;
+    listen 443 ssl http2;
     server_name auth.feiyang.ac.cn;
-    return 301 https://$host$request_uri;
-}
-
-server {
-    listen 443 ssl;
-    http2 on;
-    server_name auth.feiyang.ac.cn;
-
-    # 泛域名证书路径与 admin/focapi 站点一致（部署时以 1Panel 面板里现有站点为准）
-    ssl_certificate     /usr/local/openresty/nginx/conf/cert/*.feiyang.ac.cn.pem;
-    ssl_certificate_key /usr/local/openresty/nginx/conf/cert/*.feiyang.ac.cn.key;
-
-    root /www/sites/auth.feiyang.ac.cn/index;
     index index.php;
 
-    # 仅 webroot 一个文件，静态无资源
+    root /www/sites/auth.feiyang.ac.cn/index;
+    access_log /www/sites/auth.feiyang.ac.cn/log/access.log main;
+    error_log  /www/sites/auth.feiyang.ac.cn/log/error.log;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Cache-Control "no-store" always;
+    if ($scheme = http) { return 301 https://$host$request_uri; }
+
+    # 证书软链到 admin 站的泛域名证书，续期自动跟随
+    ssl_certificate     /www/sites/auth.feiyang.ac.cn/ssl/fullchain.pem;
+    ssl_certificate_key /www/sites/auth.feiyang.ac.cn/ssl/privkey.pem;
+    ssl_protocols TLSv1.3 TLSv1.2;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 10m;
+    error_page 497 https://$host$request_uri;
+
+    location ^~ /.well-known/acme-challenge { allow all; root /usr/share/nginx/html; }
+
+    # 仅 webroot 一个入口文件，静态无资源
     location / {
         try_files $uri $uri/ /index.php?$query_string;
     }
 
     location ~ \.php$ {
         # 与 focapi 同一个 php8-0 容器（9000 端口仅监听宿主回环）
-        include fastcgi_params;
         fastcgi_pass 127.0.0.1:9000;
-        fastcgi_index index.php;
+        include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-        fastcgi_param HTTP_PROXY "";
-    }
-
-    # OIDC 响应带 token 的接口禁止缓存
-    location ~ ^/(token|userinfo|jwks) {
-        try_files $uri @php_nostore;
-    }
-    location @php_nostore {
-        include fastcgi_params;
-        fastcgi_pass 127.0.0.1:9000;
-        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
-        fastcgi_param HTTP_PROXY "";
-        add_header Cache-Control "no-store" always;
     }
 }

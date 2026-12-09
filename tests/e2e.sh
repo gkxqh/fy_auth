@@ -3,7 +3,7 @@
 # 用法：BASE=https://auth.feiyang.ac.cn bash tests/e2e.sh
 # 覆盖：discovery / jwks / 短信发码(频控断言) / sms grant / userinfo / refresh 轮换+重放检测 /
 #       authorize+PKCE 授权码全链 / 错误路径（重放 code、坏 verifier、未注册号）
-# 注意：真实发短信会消耗配额；LOCAL=1 时用 mocks（见 README 未实现前先对测试号发送）
+# 注意：真实发短信会消耗配额；无短信的全链路验证请用 tests/smoke.php（临时 199 测试号，不发短信）
 
 set -euo pipefail
 BASE="${BASE:-https://auth.feiyang.ac.cn}"
