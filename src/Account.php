@@ -315,7 +315,7 @@ HTML;
             ? '<img class="avatar-img" src="' . htmlspecialchars($avatarUrl, ENT_QUOTES) . '" alt="">'
             : htmlspecialchars($avatarChar, ENT_QUOTES);
         $repl = [
-            'AVATAR_CHAR'  => $avatarHtml,
+            'AVATAR_HTML'  => $avatarHtml,
             'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
             'NICK'         => htmlspecialchars($nick !== '' ? $nick : '飞扬用户', ENT_QUOTES),
             'ROLE_CN'      => htmlspecialchars($roleCn, ENT_QUOTES),
