@@ -84,8 +84,11 @@ final class QrLogin {
         }
         if ($primaryUserId === null) { fy_json_out(['success' => false, 'status' => 'account_unavailable'], 400); }
 
+        // 确认时顺延 expires_at 至确认后 5 分钟：双消费端（fy_qr grant / qr/verify）
+        // 的窗口口径与"confirmed 后 5 分钟"严格一致
         $st = $pdo->prepare(
-            "UPDATE fy_qr_login_sessions SET status = 'confirmed', user_id = ?, confirmer_ip = ?, confirmed_at = NOW()
+            "UPDATE fy_qr_login_sessions SET status = 'confirmed', user_id = ?, confirmer_ip = ?, confirmed_at = NOW(),
+                expires_at = DATE_ADD(NOW(), INTERVAL 5 MINUTE)
              WHERE session_id = ? AND status = 'pending'");
         $st->execute([(int)$primaryUserId, fy_client_ip(), $sessionId]);
         if ($st->rowCount() !== 1) { fy_json_out(['success' => false, 'status' => 'session_used'], 400); }
@@ -133,7 +136,8 @@ final class QrLogin {
         $pollToken = isset($body['poll_token']) && is_string($body['poll_token']) ? $body['poll_token'] : '';
         if (!preg_match('/^[0-9a-f]{64}$/', $pollToken)) { fy_json_out(['success' => false, 'status' => 'invalid_params'], 400); }
         $st = fy_db()->prepare(
-            "SELECT status FROM fy_qr_login_sessions WHERE poll_token_hash = ? LIMIT 1");
+            "SELECT IF(status='pending' AND expires_at<=NOW(),'expired',status) AS status
+             FROM fy_qr_login_sessions WHERE poll_token_hash = ? LIMIT 1");
         $st->execute([fy_sha256($pollToken)]);
         $row = $st->fetch();
         if ($row === false) { fy_json_out(['success' => false, 'status' => 'session_not_found'], 400); }
