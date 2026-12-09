@@ -58,9 +58,10 @@ final class Verify {
         $token = trim(substr($hdr, 7));
         if ($token === '' || strlen($token) > 100) { return null; }
 
-        // 路径 1：fy_app_tokens（App 30 天 token）
+        // 路径 1：fy_app_tokens（App 30 天 token）；与 focapi qrlogin_confirm 语义对齐，要求账号 verified
         $st = fy_db()->prepare(
             "SELECT t.user_id FROM fy_app_tokens t
+             JOIN fy_users u ON u.id = t.user_id AND u.status = 'verified'
              WHERE t.token = ? AND t.expires_at > NOW() LIMIT 1");
         $st->execute([$token]);
         $row = $st->fetch();
@@ -68,10 +69,10 @@ final class Verify {
             return self::identityByFyUserId((int)$row['user_id']);
         }
 
-        // 路径 2：fy_users.access_token（小程序 1 小时 token）
+        // 路径 2：fy_users.access_token（小程序 1 小时 token），同样要求 verified
         $st = fy_db()->prepare(
             "SELECT u.id FROM fy_users u
-             WHERE u.access_token = ? AND u.token_expiry > NOW() LIMIT 1");
+             WHERE u.access_token = ? AND u.token_expiry > NOW() AND u.status = 'verified' LIMIT 1");
         $st->execute([$token]);
         $row = $st->fetch();
         if ($row !== false) {

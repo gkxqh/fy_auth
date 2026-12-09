@@ -85,7 +85,18 @@ final class Manage {
         $phone = isset($body['phone']) && is_string($body['phone']) ? trim($body['phone']) : '';
         if (!preg_match('/^1\d{10}$/', $phone)) { fy_json_out(['success' => false, 'message' => '手机号格式有误'], 400); }
         $identity = Identity::findByPhone($phone);
-        if ($identity === null) { fy_json_out(['success' => true, 'found' => false]); }
+        if ($identity === null) {
+            // 活跃身份没有 → 查退役/并号残留，给管理员可见的审计信息
+            $any = Identity::findByPhoneAny($phone);
+            if ($any === null) { fy_json_out(['success' => true, 'found' => false]); }
+            fy_json_out(['success' => true, 'found' => false, 'retired' => [
+                'sub' => (string)$any['id'],
+                'status' => $any['status'],
+                'role_at_retire' => $any['role'] ?? 'user',
+                'created_at' => $any['created_at'],
+                'note' => '该手机号存在已退役身份（并号/封禁残留），活跃登录不可用',
+            ]]);
+        }
         fy_json_out(['success' => true, 'found' => true, 'identity' => [
             'sub' => (string)$identity['id'],
             'phone' => $identity['phone'],

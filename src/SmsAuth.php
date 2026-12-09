@@ -60,15 +60,15 @@ final class SmsAuth {
         return ['success' => false, 'status' => 'sms_failed'];
     }
 
-    /** 校验并一次性消费；不匹配时累计 attempts，≥5 次作废 */
+    /** 校验并一次性消费；不匹配时累计 attempts，≥5 次作废。过期判定在 SQL 侧（时区红线：勿用 strtotime+time()） */
     public static function verifyCode(string $phone, string $purpose, string $code): bool {
         $pdo = fy_db();
         $st = $pdo->prepare(
-            "SELECT code_hash, attempts, used_at, expires_at FROM fy_oauth_sms_codes
-             WHERE phone = ? AND purpose = ? LIMIT 1");
+            "SELECT code_hash, attempts, used_at FROM fy_oauth_sms_codes
+             WHERE phone = ? AND purpose = ? AND expires_at > NOW() LIMIT 1");
         $st->execute([$phone, $purpose]);
         $row = $st->fetch();
-        if ($row === false || $row['used_at'] !== null || strtotime((string)$row['expires_at']) <= time()) {
+        if ($row === false || $row['used_at'] !== null) {
             return false;
         }
         if ((int)$row['attempts'] >= 5) { return false; }

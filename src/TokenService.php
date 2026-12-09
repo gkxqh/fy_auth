@@ -167,7 +167,9 @@ final class TokenService {
         if ($refresh === '') { fy_json_out(['error' => 'invalid_request'], 400); }
 
         $pdo = fy_db();
-        $st = $pdo->prepare("SELECT * FROM fy_oauth_refresh_tokens WHERE token_hash = ? LIMIT 1");
+        // 过期判定在 SQL 侧（时区红线：expires_at 为 MySQL +08:00 墙钟，PHP 侧 strtotime 按 UTC 解析会错 8 小时）
+        $st = $pdo->prepare(
+            "SELECT * FROM fy_oauth_refresh_tokens WHERE token_hash = ? AND expires_at > NOW() LIMIT 1");
         $st->execute([fy_sha256($refresh)]);
         $row = $st->fetch();
         if ($row === false || $row['client_id'] !== $client['client_id']) {
@@ -183,7 +185,7 @@ final class TokenService {
             $st->execute([$row['identity_id'], $client['client_id']]);
             fy_json_out(['error' => 'invalid_grant', 'error_description' => 'token reuse detected'], 400);
         }
-        if ((int)$row['revoked'] === 1 || strtotime((string)$row['expires_at']) <= time()) {
+        if ((int)$row['revoked'] === 1) {
             fy_json_out(['error' => 'invalid_grant'], 400);
         }
 

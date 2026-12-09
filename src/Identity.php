@@ -19,6 +19,17 @@ final class Identity {
         return $row === false ? null : $row;
     }
 
+    /** 按手机号取任意状态身份（管理页审计用：并号退役后仍可追溯） */
+    public static function findByPhoneAny(string $phone): ?array {
+        $st = fy_db()->prepare(
+            "SELECT i.*, r.role, r.department, r.is_dept_head
+             FROM fy_identity i LEFT JOIN fy_identity_role r ON r.identity_id = i.id
+             WHERE i.phone = ? ORDER BY (i.status='active') DESC, i.id DESC LIMIT 1");
+        $st->execute([$phone]);
+        $row = $st->fetch();
+        return $row === false ? null : $row;
+    }
+
     /** 按 id 取身份（不过滤状态；令牌签发前必须再查 status） */
     public static function find(int $id): ?array {
         $st = fy_db()->prepare(
@@ -155,69 +166,88 @@ final class Identity {
      * 注意：吊销必须覆盖双方——to 的旧令牌里 claims 可能低于合并后的角色，重登以刷新。
      */
     public static function merge(int $fromId, int $toId): int {
+        if ($fromId === $toId) { return $toId; }   // 防御纵深：自并无操作
         $pdo = fy_db();
         $from = self::find($fromId);
         $to = self::find($toId);
         if ($from === null || $to === null) { throw new RuntimeException('identity missing'); }
+        if (($from['status'] ?? '') === 'disabled') { return $toId; }   // 已退役身份并入=无操作
 
-        // ① bindings 全迁（uk(provider,uid) 下 from 的绑定键不会与 to 重复：同一 uid 只可能属于一个身份）
-        $st = $pdo->prepare("UPDATE fy_identity_bindings SET identity_id = ? WHERE identity_id = ?");
-        $st->execute([$toId, $fromId]);
+        // 全程事务：中断/异常回滚，杜绝"bindings 已迁而 links 未迁"的半迁移态
+        $pdo->beginTransaction();
+        try {
+            // ① bindings 全迁（uk(provider,uid) 下 from 的绑定键不会与 to 重复：同一 uid 只可能属于一个身份）
+            $st = $pdo->prepare("UPDATE fy_identity_bindings SET identity_id = ? WHERE identity_id = ?");
+            $st->execute([$toId, $fromId]);
 
-        // ② links 全迁（fy_user_id 为 PK，from/to 的链接行天然不重叠）
-        $st = $pdo->prepare("UPDATE fy_identity_links SET identity_id = ? WHERE identity_id = ?");
-        $st->execute([$toId, $fromId]);
+            // ② links 全迁（fy_user_id 为 PK，from/to 的链接行天然不重叠）
+            $st = $pdo->prepare("UPDATE fy_identity_links SET identity_id = ? WHERE identity_id = ?");
+            $st->execute([$toId, $fromId]);
 
-        // ③ 主行归一
-        if (!empty($to['primary_user_id'])) {
-            // to 已有主行：把迁移过来的所有链接降为非主，并保证主行标记与 primary_user_id 一致
-            $st = $pdo->prepare(
-                "UPDATE fy_identity_links SET is_primary = 0
-                 WHERE identity_id = ? AND fy_user_id <> ?");
-            $st->execute([$toId, (int)$to['primary_user_id']]);
-            $st = $pdo->prepare(
-                "UPDATE fy_identity_links SET is_primary = 1
-                 WHERE identity_id = ? AND fy_user_id = ?");
-            $st->execute([$toId, (int)$to['primary_user_id']]);
-        } else {
-            // to 无主行：从 from 的主行里接管（from 链接行已迁到 to 名下且保留 is_primary=1 标记）
-            $st = $pdo->prepare(
-                "SELECT fy_user_id FROM fy_identity_links
-                 WHERE identity_id = ? AND is_primary = 1 LIMIT 1");
-            $st->execute([$toId]);
-            $row = $st->fetch();
-            $primary = $row === false ? ($from['primary_user_id'] ?? null) : $row['fy_user_id'];
-            if ($primary !== null) {
+            // ③ 主行归一
+            if (!empty($to['primary_user_id'])) {
+                // to 已有主行：把迁移过来的所有链接降为非主，并保证主行标记与 primary_user_id 一致
                 $st = $pdo->prepare(
-                    "UPDATE fy_identity SET primary_user_id = ? WHERE id = ? AND primary_user_id IS NULL");
-                $st->execute([(int)$primary, $toId]);
+                    "UPDATE fy_identity_links SET is_primary = 0
+                     WHERE identity_id = ? AND fy_user_id <> ?");
+                $st->execute([$toId, (int)$to['primary_user_id']]);
+                $st = $pdo->prepare(
+                    "UPDATE fy_identity_links SET is_primary = 1
+                     WHERE identity_id = ? AND fy_user_id = ?");
+                $st->execute([$toId, (int)$to['primary_user_id']]);
+            } else {
+                // to 无主行：优先接管 from 的主链接行（已迁到 to 名下且保留 is_primary=1）
+                $st = $pdo->prepare(
+                    "SELECT fy_user_id FROM fy_identity_links
+                     WHERE identity_id = ? AND is_primary = 1 LIMIT 1");
+                $st->execute([$toId]);
+                $row = $st->fetch();
+                $primary = $row === false ? null : $row['fy_user_id'];
+                // 兜底：from 声称有主行但无主链接（理论不可达）——仅当该行确实链接在 to 名下才接管
+                if ($primary === null && !empty($from['primary_user_id'])) {
+                    $st = $pdo->prepare(
+                        "SELECT 1 FROM fy_identity_links
+                         WHERE identity_id = ? AND fy_user_id = ? LIMIT 1");
+                    $st->execute([$toId, (int)$from['primary_user_id']]);
+                    if ($st->fetch() !== false) { $primary = (int)$from['primary_user_id']; }
+                }
+                if ($primary !== null) {
+                    $st = $pdo->prepare(
+                        "UPDATE fy_identity SET primary_user_id = ? WHERE id = ? AND primary_user_id IS NULL");
+                    $st->execute([(int)$primary, $toId]);
+                }
             }
+
+            // ④ 角色合并：高权限优先
+            $rank = ['user' => 0, 'technician' => 1, 'admin' => 2];
+            $newRole = ($rank[$from['role'] ?? 'user'] >= $rank[$to['role'] ?? 'user'])
+                ? ($from['role'] ?? 'user') : ($to['role'] ?? 'user');
+            $newDept = (($to['department'] ?? '无') !== '无') ? $to['department'] : ($from['department'] ?? '无');
+            $newHead = ((int)($to['is_dept_head'] ?? 0) === 1) || ((int)($from['is_dept_head'] ?? 0) === 1) ? 1 : 0;
+            $st = $pdo->prepare(
+                "INSERT INTO fy_identity_role (identity_id, role, department, is_dept_head)
+                 VALUES (?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE role = VALUES(role), department = VALUES(department), is_dept_head = VALUES(is_dept_head)");
+            $st->execute([$toId, $newRole, $newDept, $newHead]);
+
+            // ⑤ 资料补齐：to 缺的字段用 from 的
+            $patch = [];
+            foreach (['nickname', 'campus', 'avatar'] as $f) {
+                if (empty($to[$f]) && !empty($from[$f])) { $patch[$f] = $from[$f]; }
+            }
+            self::updateProfile($toId, $patch);
+
+            // ⑥ 吊销双方令牌/会话（角色与身份变更立即生效），退役 from
+            self::revokeAll($fromId);
+            self::revokeAll($toId);
+            $st = $pdo->prepare("UPDATE fy_identity SET status = 'disabled', phone = NULL WHERE id = ?");
+            $st->execute([$fromId]);
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $e;
         }
-
-        // ④ 角色合并：高权限优先
-        $rank = ['user' => 0, 'technician' => 1, 'admin' => 2];
-        $newRole = ($rank[$from['role'] ?? 'user'] >= $rank[$to['role'] ?? 'user'])
-            ? ($from['role'] ?? 'user') : ($to['role'] ?? 'user');
-        $newDept = (($to['department'] ?? '无') !== '无') ? $to['department'] : ($from['department'] ?? '无');
-        $newHead = ((int)($to['is_dept_head'] ?? 0) === 1) || ((int)($from['is_dept_head'] ?? 0) === 1) ? 1 : 0;
-        $st = $pdo->prepare(
-            "INSERT INTO fy_identity_role (identity_id, role, department, is_dept_head)
-             VALUES (?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE role = VALUES(role), department = VALUES(department), is_dept_head = VALUES(is_dept_head)");
-        $st->execute([$toId, $newRole, $newDept, $newHead]);
-
-        // ⑤ 资料补齐：to 缺的字段用 from 的
-        $patch = [];
-        foreach (['nickname', 'campus', 'avatar'] as $f) {
-            if (empty($to[$f]) && !empty($from[$f])) { $patch[$f] = $from[$f]; }
-        }
-        self::updateProfile($toId, $patch);
-
-        // ⑥ 吊销双方令牌/会话（角色与身份变更立即生效），退役 from
-        self::revokeAll($fromId);
-        self::revokeAll($toId);
-        $st = $pdo->prepare("UPDATE fy_identity SET status = 'disabled', phone = NULL WHERE id = ?");
-        $st->execute([$fromId]);
         return $toId;
     }
 
