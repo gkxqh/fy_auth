@@ -140,9 +140,11 @@ final class Account {
   <div class="ef-sec">
     <div class="ef-sec-title"><span class="en">// SERVICES</span><span class="cn">我的服务</span></div>
     <div class="ef-row"><span class="no">01</span><span class="body"><b>云上飞扬</b><small>报修 · 活动 · 网页版</small></span><a class="ef-btn ghost" href="https://app.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
-    <div class="ef-row"><span class="no">02</span><span class="body"><b>飞扬论坛</b><small>问答社区</small></span><a class="ef-btn ghost" href="https://forum.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
-    <div class="ef-row"><span class="no">03</span><span class="body"><b>飞扬 Wiki</b><small>维修知识库</small></span><a class="ef-btn ghost" href="https://wiki.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
-    <div class="ef-row"><span class="no">04</span><span class="body"><b>飞扬云盘</b><small>文件存储</small></span><a class="ef-btn ghost" href="https://pan.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
+    <div class="ef-row"><span class="no">02</span><span class="body"><b>飞扬大修</b><small>线下集中维修活动</small></span><a class="ef-btn ghost" href="https://focapp.feiyang.ac.cn/public/newrepair/" target="_blank" rel="noopener">前往</a></div>
+    <div class="ef-row"><span class="no">03</span><span class="body"><b>志愿积分门户</b><small>志愿时长申请与审批</small></span><a class="ef-btn ghost" href="https://app.feiyang.ac.cn/approval/" target="_blank" rel="noopener">前往</a></div>
+    <div class="ef-row"><span class="no">04</span><span class="body"><b>飞扬论坛</b><small>问答社区</small></span><a class="ef-btn ghost" href="https://forum.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
+    <div class="ef-row"><span class="no">05</span><span class="body"><b>飞扬 Wiki</b><small>维修知识库</small></span><a class="ef-btn ghost" href="https://wiki.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
+    <div class="ef-row"><span class="no">06</span><span class="body"><b>飞扬云盘</b><small>文件存储</small></span><a class="ef-btn ghost" href="https://pan.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
   </div>
 
   <div class="ef-sec">
