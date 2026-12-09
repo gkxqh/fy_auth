@@ -319,7 +319,7 @@ HTML;
             'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
             'NICK'         => htmlspecialchars($nick !== '' ? $nick : '飞扬用户', ENT_QUOTES),
             'ROLE_CN'      => htmlspecialchars($roleCn, ENT_QUOTES),
-            'CREATED'      => htmlspecialchars($created, ENT_QUOTES),
+            'CREATED'      => htmlspecialchars($memberSince, ENT_QUOTES),
             'CAMPUS_ATTR'  => htmlspecialchars($campus, ENT_QUOTES),
             'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
             'EMAIL_VIEW'   => $emailView,
