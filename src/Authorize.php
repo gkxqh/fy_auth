@@ -274,7 +274,7 @@ final class Authorize {
 <link rel="stylesheet" href="/assets/fy-ui.css">
 <script src="/assets/qrcode.min.js"></script>
 </head>
-<body>
+<body class="center-screen">
 <button type="button" class="ef-theme" id="themeBtn" onclick="toggleTheme()">THEME</button>
 <div class="wrap ef-in">
   <div class="eyebrow"><b>// FEIYANG</b> UNIFIED ACCOUNT &nbsp;·&nbsp; 2026</div>

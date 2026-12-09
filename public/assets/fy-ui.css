@@ -218,8 +218,12 @@ body {
 .ef-stat .num em { font-style: normal; color: var(--yel-tx); }
 .ef-stat .lab { font-family: var(--disp); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); margin-top: 2px; }
 
+/* ── 登录页垂直居中 ── */
+body.center-screen { display: flex; align-items: center; justify-content: center; }
+body.center-screen .wrap { width: 100%; max-width: 460px; }
+
 /* ── 遗留类名兼容层（页面 HTML 所用布局/行为类） ── */
-.wrap { max-width: 720px; margin: 0 auto; }
+.wrap { max-width: 1040px; margin: 0 auto; }
 .wrap.narrow { max-width: 420px; }
 .card { background: var(--panel); border: 1px solid var(--line); padding: 28px 26px; width: 400px; max-width: 100%; }
 .eyebrow { font-family: var(--disp); font-size: 12px; font-weight: 600; letter-spacing: .18em;
@@ -265,7 +269,7 @@ button.danger:hover { background: var(--red); color: var(--on-accent); }
 
 
 /* ── 账号中心双栏（左类别右详情，Google 式） ── */
-.ac { display: grid; grid-template-columns: 220px 1fr; border: 1px solid var(--line); background: var(--panel); }
+.ac { display: grid; grid-template-columns: 250px 1fr; border: 1px solid var(--line); background: var(--panel); }
 .ac-nav { border-right: 1px solid var(--line); padding: 10px 0; }
 .ac-item { display: block; width: 100%; text-align: left; padding: 12px 18px; background: transparent; border: 0;
            cursor: pointer; font-family: var(--sans); font-size: 14px; color: var(--tx-2);
@@ -275,7 +279,7 @@ button.danger:hover { background: var(--red); color: var(--on-accent); }
 .ac-item .en { display: block; font-family: var(--disp); font-size: 11px; letter-spacing: .16em;
                text-transform: uppercase; color: var(--dim); margin-bottom: 2px; }
 .ac-item.on .en { color: var(--yel-tx); }
-.ac-panel { padding: 6px 24px 18px; display: none; min-height: 320px;
+.ac-panel { padding: 12px 28px 24px; display: none; min-height: 460px;
             animation: ef-come 140ms var(--motion) both; }
 .ac-panel.on { display: block; }
 .ac-panel .ef-sec:first-child { padding-top: 6px; }
