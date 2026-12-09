@@ -49,6 +49,27 @@ final class Identity {
     }
 
     /**
+     * 邮箱可绑定预检（emailBind 在消费验证码前调用，避免占用场景烧码）。
+     * 返回 true / 'email_taken' / 'invalid'。
+     */
+    public static function emailAvailable(string $email, int $selfId): bool|string {
+        $email = strtolower(trim($email));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 128) {
+            return 'invalid';
+        }
+        $st = fy_db()->prepare(
+            "SELECT b.identity_id, i.status FROM fy_identity_bindings b
+             JOIN fy_identity i ON i.id = b.identity_id
+             WHERE b.provider = 'email' AND b.provider_uid = ? LIMIT 1");
+        $st->execute([$email]);
+        $row = $st->fetch();
+        if ($row !== false && (int)$row['identity_id'] !== $selfId && ($row['status'] ?? '') === 'active') {
+            return 'email_taken';
+        }
+        return true;
+    }
+
+    /**
      * 绑定邮箱（唯一性走 fy_identity_bindings(provider='email') 约束）。
      * $verified=true 时置 email_status='verified'（验证码绑定成功后调用）。
      * 返回 ['ok'=>true] 或 ['ok'=>false,'reason'=>'email_taken'|'invalid']。
@@ -56,7 +77,7 @@ final class Identity {
      */
     public static function setEmail(int $identityId, string $email, bool $verified = false): array {
         $email = strtolower(trim($email));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 128) {
             return ['ok' => false, 'reason' => 'invalid'];
         }
         $pdo = fy_db();

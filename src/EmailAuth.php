@@ -7,10 +7,10 @@ declare(strict_types=1);
 
 final class EmailAuth {
 
-    /** 归一化并校验邮箱格式（与 Identity::setEmail 同规则） */
+    /** 归一化并校验邮箱格式（与 Identity::setEmail 同规则；长度钳到 128=bindings.provider_uid 列宽） */
     public static function normalize(string $email): ?string {
         $email = strtolower(trim($email));
-        if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) { return null; }
+        if (strlen($email) > 128 || !filter_var($email, FILTER_VALIDATE_EMAIL)) { return null; }
         return $email;
     }
 

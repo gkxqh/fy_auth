@@ -172,7 +172,18 @@ final class Authorize {
         if ($email === null || !preg_match('/^\d{6}$/', $code)) {
             fy_json_out(['success' => false, 'status' => 'invalid_params'], 400);
         }
+        // 外围频控：与 emailVerify 同款键位（同邮箱 10 分钟失败 ≥5 锁定），防烧码干扰
+        if (RateGuard::count('rcpt:' . $email, 'email_fail') >= 5) {
+            fy_json_out(['success' => false, 'status' => 'locked'], 429);
+        }
+        // 占用预检在消费验证码之前：目标邮箱已被占 → 直接 409，码不烧（换绑另一邮箱无需重发）
+        $pre = Identity::emailAvailable($email, (int)$identity['id']);
+        if ($pre !== true) {
+            fy_json_out(['success' => false, 'status' => $pre], 409);
+        }
         if (!EmailAuth::verifyCode($email, 'bind', $code)) {
+            RateGuard::hit('rcpt:' . $email, 'email_fail');
+            RateGuard::hit('ip:' . fy_client_ip(), 'email_fail_ip');
             fy_json_out(['success' => false, 'status' => 'invalid_code'], 400);
         }
         $r = Identity::setEmail((int)$identity['id'], $email, true);
