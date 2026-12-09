@@ -189,11 +189,11 @@ AVATAR_HTML
     <script>
     const \$ = id => document.getElementById(id);
 function themeLabel(){ \$('themeBtn').textContent = (document.documentElement.getAttribute('data-theme')==='light')?'DARK':'LIGHT'; }
-function toggleTheme(){ var t = document.documentElement.getAttribute('data-theme')==='light'?'dark':'light'; document.documentElement.setAttribute('data-theme',t); try{localStorage.setItem('fy-theme',t)}catch(e){} themeLabel();
-    function switchCat(cat) {
+function toggleTheme(){ var t = document.documentElement.getAttribute('data-theme')==='light'?'dark':'light'; document.documentElement.setAttribute('data-theme',t); try{localStorage.setItem('fy-theme',t)}catch(e){} themeLabel(); }
+function switchCat(cat) {
       document.querySelectorAll('.ac-item').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
       document.querySelectorAll('.ac-panel').forEach(pp => pp.classList.toggle('on', pp.id === 'panel-' + cat));
-    } }
+    }
 
     const P = (url, data) => fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data || {}) })
       .then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) }));
