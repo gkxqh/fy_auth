@@ -15,7 +15,7 @@ JOIN fy_identity i ON i.id = l.identity_id AND i.status = 'active'
 WHERE u.email IS NOT NULL AND u.email <> ''
   AND u.email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
   AND u.email_status = 'verified' AND u.status = 'verified' AND u.immed = 1
-  AND (u.role = 'admin' OR u.openid IN (SELECT openid FROM fy_admins));
+  AND (u.role = 'admin' OR u.openid IN (SELECT openid COLLATE utf8mb4_0900_ai_ci FROM fy_admins));
 
 -- ── 审计输出 2：歧义邮箱（同邮箱对应 ≥2 个 active 身份，不迁移，人工确认归属） ──
 SELECT mail, GROUP_CONCAT(identity_id) AS identity_ids, COUNT(*) AS n
@@ -28,7 +28,7 @@ FROM (
     AND u.email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
     AND u.email_status = 'verified' AND u.status = 'verified' AND u.immed = 1
     AND u.role <> 'admin'
-    AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid FROM fy_admins))
+    AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid COLLATE utf8mb4_0900_ai_ci FROM fy_admins))
 ) s
 GROUP BY mail HAVING n > 1;
 
@@ -44,7 +44,7 @@ FROM (
     AND u.email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
     AND u.email_status = 'verified' AND u.status = 'verified' AND u.immed = 1
     AND u.role <> 'admin'
-    AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid FROM fy_admins))
+    AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid COLLATE utf8mb4_0900_ai_ci FROM fy_admins))
 ) src
 JOIN (
   SELECT mail, COUNT(DISTINCT identity_id) AS n
@@ -57,7 +57,7 @@ JOIN (
       AND u.email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
       AND u.email_status = 'verified' AND u.status = 'verified' AND u.immed = 1
       AND u.role <> 'admin'
-      AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid FROM fy_admins))
+      AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid COLLATE utf8mb4_0900_ai_ci FROM fy_admins))
   ) s2
   GROUP BY mail HAVING n = 1
 ) uniq ON uniq.mail = src.mail;
@@ -79,7 +79,7 @@ SELECT
         AND u.email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
         AND u.email_status = 'verified' AND u.status = 'verified' AND u.immed = 1
         AND u.role <> 'admin'
-        AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid FROM fy_admins))
+        AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid COLLATE utf8mb4_0900_ai_ci FROM fy_admins))
   ) x) AS src_rows,
   (SELECT COUNT(DISTINCT mail) FROM (
       SELECT LOWER(TRIM(u.email)) AS mail
@@ -90,6 +90,6 @@ SELECT
         AND u.email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'
         AND u.email_status = 'verified' AND u.status = 'verified' AND u.immed = 1
         AND u.role <> 'admin'
-        AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid FROM fy_admins))
+        AND (u.openid IS NULL OR u.openid NOT IN (SELECT openid COLLATE utf8mb4_0900_ai_ci FROM fy_admins))
   ) x) AS uniq_mails,
   (SELECT COUNT(*) FROM fy_identity_bindings WHERE provider = 'email') AS bound_rows;
