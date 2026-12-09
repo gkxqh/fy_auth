@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- fy_auth 002：从 fy_users 种子迁移到 fy_identity（只读 fy_users，写入新表）
 -- 前置：001 已执行；全库已备份（/opt/feiyang-auth-backups/）。
 -- 执行：docker exec -i mysql mysql -ufoc -p'<密码>' foc < 002_seed_from_fy_users.sql

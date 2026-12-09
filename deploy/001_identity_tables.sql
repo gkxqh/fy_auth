@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- fy_auth 001：统一身份核心表
 -- 执行方式（ECS 宿主机，写入前先全库备份，见 README）：
 --   docker exec -i mysql mysql -ufoc -p'<密码>' foc < 001_identity_tables.sql

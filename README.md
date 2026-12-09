@@ -67,8 +67,10 @@ docker exec mysql sh -c 'mysqldump -ufoc -p*** --single-transaction --routines -
   | gzip > /opt/feiyang-auth-backups/foc-$(date +%Y%m%d-%H%M).sql.gz
 
 # 1. 建表（001 幂等；执行后人工核对 002 文末四条校验 SQL 再跑种子）
-docker exec -i mysql mysql -ufoc -p*** foc < 001_identity_tables.sql
-docker exec -i mysql mysql -ufoc -p*** foc < 002_seed_from_fy_users.sql
+#    必须显式指定 utf8mb4：容器 mysql 客户端默认 latin1，会把中文枚举/注释双重编码
+docker exec -i mysql mysql -uroot -p*** --default-character-set=utf8mb4 foc < 001_identity_tables.sql
+docker exec -i mysql mysql -uroot -p*** --default-character-set=utf8mb4 foc < 002_seed_from_fy_users.sql
+docker exec -i mysql mysql -uroot -p*** --default-character-set=utf8mb4 foc < 003_seed_repair.sql
 
 # 2. 代码 + 配置 + 密钥
 mkdir -p /www/sites/auth.feiyang.ac.cn/{index,app,keys}   # webroot / 源码 / 密钥
@@ -99,7 +101,7 @@ BASE=https://auth.feiyang.ac.cn CLIENT_SECRET=<focapp明文> bash tests/e2e.sh
 | 站点 | `auth.feiyang.ac.cn` → `/www/sites/auth.feiyang.ac.cn/index/`；OpenResty `conf.d/auth.feiyang.ac.cn.conf`，证书软链 admin 站泛域名 |
 | 数据库 | `foc` 库 10 张新表；**11084 身份 / 11115 链接 / 11 admin / 287 technician**（与存量严格一致） |
 | 客户端 | `focapp` / `fymp` / `newrepair` 已登记，bcrypt 入库；明文在 `/opt/feiyang-auth-backups/clients-secrets.txt`（root 600） |
-| 自测 | `tests/smoke.php` **14/14 通过**：discovery/jwks、fy_sms、userinfo、refresh 轮换+重放、authorize+PKCE、code 重放 |
+| 自测 | `tests/smoke.php` **14/14 通过**：discovery/jwks、fy_sms、userinfo、refresh 轮换+重放、authorize+PKCE、code 重放；管理页另做 5 项验证（临时 super 账号：登录/搜索/设角色/落库/审计）全通过 |
 | DNS | **待办**：`auth.feiyang.ac.cn` 公网 NXDOMAIN，需在 `feiyang.ac.cn` 加 A 记录 `47.102.111.132`（或 CNAME `feiyang.ac.cn`） |
 | focapi 补丁 | 未上线（P3；需在新机 10.66.66.2 部署，见 `deploy/patches/`） |
 
@@ -110,6 +112,7 @@ BASE=https://auth.feiyang.ac.cn CLIENT_SECRET=<focapp明文> bash tests/e2e.sh
 - `public/index.php` 放在 `index/`，源码在 `app/src/`，站点根需 `src -> app/src` 软链（入口按 `__DIR__/../src/*.php` 加载）。
 - 站点 access log 格式不含 query string，授权码/验证码不会落日志。
 - `bootstrap.php` 已关闭 `display_errors`，错误只进 php-fpm 日志。
+- **中文 ENUM 坑**：容器内 mysql 客户端默认 latin1，DDL 里的中文枚举会被双重编码（`维修部` → `ç»´ä¿®éƒ¨`），写入时全部截断为空串。SQL 文件已首行加 `SET NAMES utf8mb4;`，执行命令也带 `--default-character-set=utf8mb4`；线上 11084 行部门已修正为 `无`。
 
 ## 安全要点
 

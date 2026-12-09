@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- fy_auth 003：种子修复（002 之后跑一次）
 -- 问题 1：角色只从主行继承，同号组内非主行的 technician/admin 丢失（审计：admin 11→2）。
 --         修复：身份角色 = 其全部链接行中的最高权限（admin > technician > user），
