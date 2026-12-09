@@ -113,7 +113,14 @@ final class Passkey {
             $webauthn = self::webauthn();
             // processCreate 返回 stdClass：credentialId(ByteBuffer)/credentialPublicKey(PEM)/
             // signatureCounter/AAGUID/isBackupEligible（无方法可调，全走属性）
-            $att = $webauthn->processCreate($clientDataJSON, $attestationObject, $rawChallenge, true, true, false, false);
+            // 库契约：clientDataJSON = 解码后的原始 JSON 串（其内 json_decode），
+            // attestationObject = 解码后的原始 CBOR 二进制（CborDecoder 可收二进制串）
+            $clientDataJsonRaw = (string)fy_b64url_decode($clientDataJSON);
+            $attestationBin = (string)fy_b64url_decode($attestationObject);
+            if ($clientDataJsonRaw === '' || $attestationBin === '') {
+                fy_json_out(['success' => false, 'status' => 'invalid_params'], 400);
+            }
+            $att = $webauthn->processCreate($clientDataJsonRaw, $attestationBin, $rawChallenge, true, true, false, false);
         } catch (Throwable $e) {
             error_log('[Passkey] register failed: ' . $e->getMessage());
             fy_json_out(['success' => false, 'status' => 'attestation_failed'], 400);
@@ -212,8 +219,15 @@ final class Passkey {
         try {
             $webauthn = self::webauthn();
             // lib 内部校验 sign_count 单调（prev>0 且 prev>=new 抛异常）；返回 bool
+            // 库契约：三个浏览器字段均为 base64url，需先解码为原始字节/原始 JSON 串
+            $clientDataJsonRaw = (string)fy_b64url_decode($cred['clientDataJSON']);
+            $authBin = (string)fy_b64url_decode($cred['authenticatorData']);
+            $sigBin = (string)fy_b64url_decode($cred['signature']);
+            if ($clientDataJsonRaw === '' || $authBin === '' || $sigBin === '') {
+                fy_json_out(['success' => false, 'status' => 'invalid_params'], 400);
+            }
             $ok = $webauthn->processGet(
-                $cred['clientDataJSON'], $cred['authenticatorData'], $cred['signature'],
+                $clientDataJsonRaw, $authBin, $sigBin,
                 (string)$row['public_key'], $rawChallenge, (int)$row['sign_count'], true, true);
             if ($ok !== true) { throw new RuntimeException('processGet returned false'); }
         } catch (Throwable $e) {
