@@ -256,6 +256,7 @@ final class Passkey {
         $identity = Authorize::currentIdentity();
         header('Content-Type: text/html; charset=UTF-8');
         header('Cache-Control: no-store');
+        header('X-Frame-Options: DENY');
 
         $html = <<<'HTML'
 <!DOCTYPE html>
@@ -313,8 +314,15 @@ async function loadList() {
   if (!body.success || !body.passkeys.length) { el.innerHTML = '<div class="pk"><small>还没有注册任何通行密钥</small></div>'; return; }
   for (const k of body.passkeys) {
     const row = document.createElement('div'); row.className = 'pk';
-    row.innerHTML = '<div><b>' + (k.name || ('密钥 #' + k.id)) + '</b><small>' + (k.last_used_at ? '最近使用 ' + k.last_used_at : '从未使用') + '</small></div>'
-      + '<button class="ghost" onclick="delKey(' + k.id + ')">删除</button>';
+    const info = document.createElement('div');
+    const nm = document.createElement('b');
+    nm.textContent = k.name || ('密钥 #' + k.id);
+    const sm = document.createElement('small');
+    sm.textContent = k.last_used_at ? ('最近使用 ' + k.last_used_at) : '从未使用';
+    info.appendChild(nm); info.appendChild(sm);
+    const del = document.createElement('button'); del.className = 'ghost'; del.textContent = '删除';
+    del.onclick = () => delKey(k.id);
+    row.appendChild(info); row.appendChild(del);
     el.appendChild(row);
   }
 }
