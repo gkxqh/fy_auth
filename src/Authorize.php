@@ -467,7 +467,4 @@ HTML;
         echo $html;
         exit;
     }
-        $html = str_replace('POST_LOGIN_JSON', json_encode($postLogin ?? null), $html);
-        echo $html;
-    }
 }

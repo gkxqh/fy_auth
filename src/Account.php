@@ -265,25 +265,5 @@ HTML;
         echo $html;
         exit;
     }
-
-        // 占位符替换（昵称/校区/邮箱均过 htmlspecialchars，防 self-XSS）
-        $emailView = $emailBound
-            ? htmlspecialchars($email, ENT_QUOTES)
-                . ' <button class="ghost" onclick="toggleBind()">换绑</button>'
-            : '<span style="color:#8a9099">未绑定</span> '
-                . '<button class="ghost" onclick="toggleBind()">绑定邮箱</button>';
-        $repl = [
-            'AVATAR_CHAR'  => htmlspecialchars($avatarChar, ENT_QUOTES),
-            'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
-            'NICK'         => htmlspecialchars($nick !== '' ? $nick : '飞扬用户', ENT_QUOTES),
-            'ROLE_CN'      => htmlspecialchars($roleCn, ENT_QUOTES),
-            'CREATED'      => htmlspecialchars($created, ENT_QUOTES),
-            'CAMPUS_ATTR'  => htmlspecialchars($campus, ENT_QUOTES),
-            'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
-            'EMAIL_VIEW'   => $emailView,
-        ];
-        $html = strtr($html, $repl);   // strtr 单遍替换：用户值不会被再次扫描（NICK/NICK_ATTR 前缀竞态已消除）
-        echo $html;
-        exit;
-    }
 }
+
