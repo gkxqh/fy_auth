@@ -53,6 +53,20 @@ final class Account {
         fy_json_out(['success' => true]);
     }
 
+    /** POST ?route=account/avatar —— 头像上传（multipart file 字段名 file） */
+    public static function avatarUpload(): void {
+        $identity = Authorize::currentIdentity();
+        if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
+        if (!isset($_FILES['file'])) { fy_json_out(['success' => false, 'message' => '未收到文件'], 400); }
+        try {
+            $key = Qiniu::putAvatar($_FILES['file'], (int)$identity['id']);
+            Identity::setAvatar((int)$identity['id'], $key);
+            fy_json_out(['success' => true, 'key' => $key]);
+        } catch (RuntimeException $e) {
+            fy_json_out(['success' => false, 'message' => $e->getMessage()], 400);
+        }
+    }
+
     /** POST ?route=account/sessions_revoke —— 退出所有设备（含本会话） */
     public static function sessionsRevoke(): void {
         $identity = Authorize::currentIdentity();

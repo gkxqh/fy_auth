@@ -38,9 +38,12 @@ final class Authorize {
         $row = $st->fetch();
         if ($row === false) { return null; }
         $st = fy_db()->prepare(
-            "SELECT i.*, r.role, r.department, r.is_dept_head
-             FROM fy_oidc_sessions s JOIN fy_identity i ON i.id = s.identity_id AND i.status='active'
+            "SELECT i.*, r.role, r.department, r.is_dept_head, u.regtime AS member_since
+             FROM fy_oidc_sessions s
+             JOIN fy_identity i ON i.id = s.identity_id AND i.status='active'
              LEFT JOIN fy_identity_role r ON r.identity_id = i.id
+             LEFT JOIN fy_identity_links lp ON lp.identity_id = i.id AND lp.is_primary = 1
+             LEFT JOIN fy_users u ON u.id = lp.fy_user_id
              WHERE s.session_id = ? LIMIT 1");
         $st->execute([fy_sha256($raw)]);
         $identity = $st->fetch();

@@ -18,6 +18,7 @@ require __DIR__ . '/../src/Authorize.php';
 require __DIR__ . '/../src/QrLogin.php';
 require __DIR__ . '/../src/Verify.php';
 require __DIR__ . '/../src/Manage.php';
+require __DIR__ . '/../src/Qiniu.php';
 require __DIR__ . '/../src/webauthn/WebAuthn.php';   // lbuchs/WebAuthn v2.x（MIT，__DIR__ 供应商补丁）
 require __DIR__ . '/../src/Passkey.php';
 require __DIR__ . '/../src/Account.php';
@@ -165,6 +166,12 @@ switch ($route) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
         $map = ['account/profile' => 'updateProfile', 'account/sessions_revoke' => 'sessionsRevoke', 'account/logout' => 'logout'];
         Account::{$map[$route]}();
+        break;
+
+    // ── 头像上传（multipart，会话必填）──
+    case 'account/avatar':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        Account::avatarUpload();
         break;
 
     // ── 扫码登录（Web 登录页会话落点；App 仍走 token 端点 fy_qr grant）──
