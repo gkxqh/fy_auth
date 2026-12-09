@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS fy_identity (
   updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uk_phone (phone)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── 外部身份绑定 ──────────────────────────
 -- provider: wechat_mp(小程序openid) / wechat_mp_union / feishu / qq / github / email / passkey_cred
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS fy_identity_bindings (
   UNIQUE KEY uk_provider_uid (provider, provider_uid),
   KEY idx_identity (identity_id),
   CONSTRAINT fk_binding_identity FOREIGN KEY (identity_id) REFERENCES fy_identity(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── 全局角色与部门 ──────────────────────────
 -- 角色授予仍为人工：管理页按手机号设置（维修部长加技术员、届间交接管理员）
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS fy_identity_role (
   updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (identity_id),
   CONSTRAINT fk_role_identity FOREIGN KEY (identity_id) REFERENCES fy_identity(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── OIDC 客户端登记 ──────────────────────────
 -- 公共客户端（App/小程序）：is_confidential=0，必须 PKCE；机密客户端（后台/服务端）：bcrypt(secret)
@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS fy_oauth_clients (
   rotate_refresh   TINYINT(1) NOT NULL DEFAULT 1,
   created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (client_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── 授权码（短时一次性） ──────────────────────────
 CREATE TABLE IF NOT EXISTS fy_oauth_auth_codes (
@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS fy_oauth_auth_codes (
   PRIMARY KEY (code_hash),
   KEY idx_identity (identity_id),
   KEY idx_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── 访问令牌（JWT 黑名单/吊销） ──────────────────────────
 -- JWT 自包含；本表用于吊销、登出与统计，验签时不查库（性能），敏感操作前查此表
@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS fy_oauth_access_tokens (
   PRIMARY KEY (jti),
   KEY idx_identity (identity_id),
   KEY idx_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── 刷新令牌（轮换） ──────────────────────────
 CREATE TABLE IF NOT EXISTS fy_oauth_refresh_tokens (
@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS fy_oauth_refresh_tokens (
   PRIMARY KEY (token_hash),
   KEY idx_identity (identity_id),
   KEY idx_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── 登录态会话（authorize 页免重复验证） ──────────────────────────
 -- 授权端点登录后种 cookie（HttpOnly+Secure），30 天内同浏览器免二次验证
@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS fy_oidc_sessions (
   created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (session_id),
   KEY idx_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── 存量行→身份 链接表（种子迁移审计用） ──────────────────────────
 -- 每个 fy_users 行（含同号重复行）指向其归属 identity；种子迁移与后续对照都用它
@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS fy_identity_links (
   PRIMARY KEY (fy_user_id),
   KEY idx_identity (identity_id),
   CONSTRAINT fk_link_identity FOREIGN KEY (identity_id) REFERENCES fy_identity(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── IdP 短信验证码 ──────────────────────────
 -- 频控沿用 fy_sms_log（type='fyauth_sms'/'fyauth_fail'，60s 冷却+每小时 5 条）；
@@ -155,7 +155,7 @@ CREATE TABLE IF NOT EXISTS fy_oauth_sms_codes (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (phone, purpose),
   KEY idx_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ────────────────────────── 短信验证码沿用 fy_sms_log 频控，不新建频控表 ──────────────────────────
 -- 扫码登录复用 fy_qr_login_sessions（qrlogin_create 建立），确认侧由 IdP 换发授权码或令牌
