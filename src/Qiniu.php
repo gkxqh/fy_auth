@@ -64,6 +64,25 @@ final class Qiniu {
         return self::privateDownloadUrl($key, $ttl);
     }
 
+    /**
+     * 上传头像（内容级校验，key = avatar/fy/<identityId>.<ext>，同 key 覆盖）
+     * 返回对象 key；失败抛 RuntimeException。
+     */
+    public static function putAvatar(array $file, int $identityId): string {
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('upload error');
+        }
+        if (($file['size'] ?? 0) <= 0 || $file['size'] > 5 * 1024 * 1024) {
+            throw new RuntimeException('file too large');
+        }
+        $info = @getimagesize($file['tmp_name']);
+        $map = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+        if ($info === false || !isset($map[$info['mime']])) {
+            throw new RuntimeException('not an image');
+        }
+        return self::putFile($file, 'avatar/fy/' . $identityId . '.' . $map[$info['mime']]);
+    }
+
     /** 上传令牌（scope 精确到 key，1 小时） */
     public static function uploadToken(string $bucket, string $key, int $expires = 3600): string {
         $c = fy_config()['qiniu'];
