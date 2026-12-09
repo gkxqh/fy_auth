@@ -92,6 +92,41 @@ final class QrLogin {
         fy_json_out(['success' => true, 'status' => 'confirmed']);
     }
 
+    /**
+     * POST route=qr/verify —— Web 登录页专用：confirmed 会话 → 原子消费 → 种 OIDC 会话 cookie。
+     * 与 token 端点 fy_qr grant 同一消费语义（confirmed + 5 分钟内），仅供本站 JS 调用；
+     * App 仍走 fy_qr grant 换令牌，互不冲突。
+     */
+    public static function verifySession(): void {
+        $body = fy_json_body();
+        $pollToken = isset($body['poll_token']) && is_string($body['poll_token']) ? $body['poll_token'] : '';
+        if (!preg_match('/^[0-9a-f]{64}$/', $pollToken)) { fy_json_out(['success' => false, 'status' => 'invalid_params'], 400); }
+
+        $pdo = fy_db();
+        $st = $pdo->prepare(
+            "UPDATE fy_qr_login_sessions SET consumed_at = NOW(), status = 'consumed'
+             WHERE poll_token_hash = ? AND status = 'confirmed'
+               AND expires_at > NOW() AND confirmed_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)");
+        $st->execute([fy_sha256($pollToken)]);
+        if ($st->rowCount() !== 1) {
+            fy_json_out(['success' => false, 'status' => 'expired'], 400);
+        }
+        $st = $pdo->prepare("SELECT user_id FROM fy_qr_login_sessions WHERE poll_token_hash = ?");
+        $st->execute([fy_sha256($pollToken)]);
+        $row = $st->fetch();
+        if ($row === false || $row['user_id'] === null) { fy_json_out(['success' => false, 'status' => 'expired'], 400); }
+
+        $st = $pdo->prepare("SELECT identity_id FROM fy_identity_links WHERE fy_user_id = ? LIMIT 1");
+        $st->execute([(int)$row['user_id']]);
+        $link = $st->fetch();
+        if ($link === false) { fy_json_out(['success' => false, 'status' => 'account_unavailable'], 400); }
+        $identity = Identity::findActive((int)$link['identity_id']);
+        if ($identity === null) { fy_json_out(['success' => false, 'status' => 'account_unavailable'], 400); }
+
+        Authorize::createSession($identity, 'qr');
+        fy_json_out(['success' => true, 'status' => 'logged_in', 'sub' => (string)$identity['id']]);
+    }
+
     /** POST route=qr/poll —— 免鉴权，凭 poll_token；confirmed 状态由出码方持 poll_token 去 token 端点消费 */
     public static function poll(): void {
         $body = fy_json_body();

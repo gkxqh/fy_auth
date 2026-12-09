@@ -20,6 +20,7 @@ require __DIR__ . '/../src/Verify.php';
 require __DIR__ . '/../src/Manage.php';
 require __DIR__ . '/../src/webauthn/WebAuthn.php';   // lbuchs/WebAuthn v2.x（MIT，__DIR__ 供应商补丁）
 require __DIR__ . '/../src/Passkey.php';
+require __DIR__ . '/../src/Account.php';
 
 // CORS：资源端点允许跨域读取（App Web 版/积分门户等浏览器端需要）
 header("Access-Control-Allow-Origin: *");
@@ -152,36 +153,30 @@ switch ($route) {
         QrLogin::poll();
         break;
 
+    // ── 账号中心与根路径智能分流（未登录 → 统一登录页；已登录根路径 302 → /account）──
+    case '':
+    case 'account':
+        Account::entry($route === '');
+        break;
+
+    case 'account/profile':
+    case 'account/sessions_revoke':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        $route === 'account/profile' ? Account::updateProfile() : Account::sessionsRevoke();
+        break;
+
+    // ── 扫码登录（Web 登录页会话落点；App 仍走 token 端点 fy_qr grant）──
+    case 'qr/verify':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        QrLogin::verifySession();
+        break;
+
     // ── 管理页 ──
     case 'manage':
         Manage::handle();
         break;
 
     default:
-        // 根路径：浏览器给落地页（链接到登录/通行密钥设置），API 给服务信息 JSON
-        if (str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html')) {
-            // 登录链接：每次渲染生成一次性 PKCE 对（会话在 authorize 页验证码登录时种下；
-            // code 无人兑换会自然过期，不影响登录态）
-            $verifier = fy_b64url_encode(random_bytes(48));
-            $challenge = fy_b64url_encode(hash('sha256', $verifier, true));
-            $base = fy_config()['base_url'];
-            $loginUrl = $base . '/authorize?' . http_build_query([
-                'client_id' => 'focapp', 'response_type' => 'code',
-                'redirect_uri' => 'https://account.feiyang.ac.cn/?route=passkey/setup',
-                'state' => 'landing', 'code_challenge' => $challenge, 'code_challenge_method' => 'S256',
-            ]);
-            header('Content-Type: text/html; charset=UTF-8');
-            echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
-                . '<meta name="viewport" content="width=device-width,initial-scale=1"><title>飞扬账号</title></head>'
-                . '<body style="font-family:system-ui,sans-serif;background:#f7f8fa;display:flex;min-height:100vh;'
-                . 'align-items:center;justify-content:center;margin:0">'
-                . '<div style="text-align:center">'
-                . '<p style="font-size:18px;font-weight:600;color:#242632">飞扬统一身份认证</p>'
-                . '<p><a href="' . htmlspecialchars($loginUrl, ENT_QUOTES) . '">登录飞扬账号</a>　|　'
-                . '<a href="' . htmlspecialchars($base . '/?route=passkey/setup', ENT_QUOTES) . '">通行密钥设置</a></p>'
-                . '</div></body></html>';
-            exit;
-        }
         fy_json_out([
             'service' => 'fy-auth 飞扬统一身份认证',
             'discovery' => fy_config()['base_url'] . '/?route=.well-known/openid-configuration',
