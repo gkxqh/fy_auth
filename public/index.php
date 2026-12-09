@@ -141,6 +141,7 @@ switch ($route) {
             'passkey/login_verify'     => 'loginVerify',
             'passkey/list'             => 'list',
             'passkey/delete'           => 'delete',
+            'passkey/setup'            => 'setupPage',
         ][$route] ?? null;
         if ($pkMethod === null) { fy_json_out(['error' => 'not_found'], 404); }
         if (in_array($route, ['passkey/register_verify', 'passkey/login_verify', 'passkey/delete'], true)

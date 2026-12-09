@@ -118,7 +118,7 @@ final class Passkey {
             error_log('[Passkey] register failed: ' . $e->getMessage());
             fy_json_out(['success' => false, 'status' => 'attestation_failed'], 400);
         }
-        $credentialId = (string)$att->credentialId->getBinaryString();
+        $credentialId = (string)$att->credentialId;   // lib 返回 string（非 ByteBuffer），评审实证
         $pubKeyPem = (string)$att->credentialPublicKey;
         if ($pubKeyPem === '') { fy_json_out(['success' => false, 'status' => 'no_public_key'], 400); }
 
@@ -142,9 +142,11 @@ final class Passkey {
             "INSERT INTO fy_identity_passkeys
              (identity_id, credential_id, public_key, name, aaguid, sign_count, backup_eligible)
              VALUES (?, ?, ?, ?, ?, ?, ?)");
+        // AAGUID 是 16 字节原始二进制（多数非 ASCII）→ bin2hex 成 32 hex 字符入库，避免 utf8mb4 1366
+        $aaguidHex = ($att->AAGUID ?? null) !== null ? bin2hex((string)$att->AAGUID) : null;
         $st->execute([
             $identity['id'], $credentialId, $pubKeyPem, $name,
-            ($att->AAGUID ?? null), (int)($att->signatureCounter ?? 0), (int)($att->isBackupEligible ?? 0) === 1 ? 1 : 0,
+            $aaguidHex, (int)($att->signatureCounter ?? 0), (int)($att->isBackupEligible ?? 0) === 1 ? 1 : 0,
         ]);
         $st = fy_db()->prepare("SELECT id FROM fy_identity_passkeys WHERE credential_id = ? LIMIT 1");
         $st->execute([$credentialId]);
@@ -235,7 +237,231 @@ final class Passkey {
 
     // ───────────────────── 管理（需登录会话） ─────────────────────
 
-    /** GET ?route=passkey/list */
+    /** GET ?route=passkey/setup —— 最小注册/管理页（账号中心上线前的落点；未登录给合法登录链接） */
+    public static function setupPage(): void {
+        $identity = Authorize::currentIdentity();
+        header('Content-Type: text/html; charset=UTF-8');
+        header('Cache-Control: no-store');
+
+        $html = <<<'HTML'
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>通行密钥设置</title>
+<style>
+  body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f7f8fa; margin: 0; padding: 40px 16px; }
+  .wrap { max-width: 640px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 28px; box-shadow: 0 6px 24px rgba(0,0,0,.06); }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #242632; }
+  .sub { font-size: 13px; color: #8a9099; margin-bottom: 20px; }
+  button { height: 40px; border: 0; border-radius: 10px; background: #9c252b; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; padding: 0 18px; }
+  button.ghost { background: #eef4ff; color: #2c6fd6; }
+  .pk { border: 1px solid #e3e6ea; border-radius: 10px; padding: 12px; margin-bottom: 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .pk small { color: #8a9099; display: block; }
+  .m { font-size: 13px; min-height: 16px; margin-top: 10px; color: #d64545; }
+  input { height: 38px; border: 1px solid #d8dde3; border-radius: 10px; padding: 0 10px; font-size: 14px; width: 240px; }
+  a { color: #2c6fd6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>通行密钥</h1>
+  <div class="sub">NICKNAME · 注册后可在本页任一设备免密登录飞扬账号（RP ID=feiyang.ac.cn）</div>
+  <div id="list"></div>
+  <div style="display:flex;gap:8px;margin-top:16px;align-items:center">
+    <input id="pkname" placeholder="密钥名称（如：我的 MacBook）">
+    <button onclick="register()">注册通行密钥</button>
+  </div>
+  <div class="m" id="m"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const msg = t => { $('m').textContent = t || ''; };
+function b64uToBuf(b64) {
+  const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return buf.buffer;
+}
+function bufToB64u(buf) {
+  const b = new Uint8Array(buf); let s = '';
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function post(url, data) {
+  const r = await fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+async function loadList() {
+  const { body } = await post('?route=passkey/list', {});
+  const el = $('list'); el.innerHTML = '';
+  if (!body.success || !body.passkeys.length) { el.innerHTML = '<div class="pk"><small>还没有注册任何通行密钥</small></div>'; return; }
+  for (const k of body.passkeys) {
+    const row = document.createElement('div'); row.className = 'pk';
+    row.innerHTML = '<div><b>' + (k.name || ('密钥 #' + k.id)) + '</b><small>' + (k.last_used_at ? '最近使用 ' + k.last_used_at : '从未使用') + '</small></div>'
+      + '<button class="ghost" onclick="delKey(' + k.id + ')">删除</button>';
+    el.appendChild(row);
+  }
+}
+async function register() {
+  msg('');
+  try {
+    const { body } = await post('?route=passkey/register_options', {});
+    if (!body.success) throw new Error(body.status || 'options');
+    const opts = body.options.publicKey;
+    opts.challenge = b64uToBuf(opts.challenge);
+    opts.user = { id: b64uToBuf(opts.user.id), name: opts.user.name, displayName: opts.user.displayName };
+    opts.excludeCredentials = (opts.excludeCredentials || []).map(c => ({ id: b64uToBuf(c.id), type: c.type, transports: c.transports }));
+    const cred = await navigator.credentials.create({ publicKey: opts });
+    const r = await post('?route=passkey/register_verify', {
+      name: $('pkname').value.trim() || '通行密钥',
+      credential: {
+        id: cred.id,
+        credentialId: bufToB64u(cred.rawId),
+        rawId: bufToB64u(cred.rawId),
+        clientDataJSON: bufToB64u(cred.response.clientDataJSON),
+        attestationObject: bufToB64u(cred.response.attestationObject),
+      }
+    });
+    if (r.body.success) { msg('注册成功'); loadList(); }
+    else msg({ credential_taken: '该密钥已被其他账号注册', challenge_invalid: '已过期，请重试', attestation_failed: '注册校验失败：' + (r.body.message || '') }[r.body.status] || '注册失败');
+  } catch (err) {
+    msg(err && err.name === 'NotAllowedError' ? '已取消' : '注册失败：' + (err && (err.message || err.name)));
+  }
+}
+async function delKey(id) {
+  if (!confirm('确认删除该通行密钥？删除后对应设备将无法免密登录。')) return;
+  const { body } = await post('?route=passkey/delete', { id });
+  if (body.success) loadList(); else msg('删除失败');
+}
+loadList();
+</script>
+</body>
+</html>
+HTML;
+
+        if ($identity === null) {
+            // 未登录：给一条真实可走的登录链接（focapp 客户端 + 服务端生成的合法 PKCE 对）。
+            // authorize 页验证码登录成功即种 OIDC 会话 cookie；跳回本页（code 参数忽略）即已登录。
+            $verifier = fy_b64url_encode(random_bytes(48));
+            $challenge = fy_b64url_encode(hash('sha256', $verifier, true));
+            $loginUrl = '/authorize?' . http_build_query([
+                'client_id' => 'focapp', 'response_type' => 'code',
+                'redirect_uri' => 'https://account.feiyang.ac.cn/?route=passkey/setup',
+                'state' => 'setup', 'code_challenge' => $challenge, 'code_challenge_method' => 'S256',
+            ]);
+            $html = str_replace(
+                'NICKNAME · 注册后可在本页任一设备免密登录飞扬账号（RP ID=feiyang.ac.cn）',
+                '本页需要登录。请先<a href="' . htmlspecialchars($loginUrl, ENT_QUOTES) . '">前往登录</a>，'
+                . '验证码登录成功后会自动回到本页。',
+                $html);
+            echo $html;
+            exit;
+        }
+
+        $nick = htmlspecialchars((string)($identity['nickname'] ?? ''), ENT_QUOTES);
+        $html = str_replace('NICKNAME', $nick, $html);
+        echo $html;
+        exit;
+    }
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>通行密钥设置</title>
+<style>
+  body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f7f8fa; margin: 0; padding: 40px 16px; }
+  .wrap { max-width: 640px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 28px; box-shadow: 0 6px 24px rgba(0,0,0,.06); }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #242632; }
+  .sub { font-size: 13px; color: #8a9099; margin-bottom: 20px; }
+  button { height: 40px; border: 0; border-radius: 10px; background: #9c252b; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; padding: 0 18px; }
+  button.ghost { background: #eef4ff; color: #2c6fd6; }
+  .pk { border: 1px solid #e3e6ea; border-radius: 10px; padding: 12px; margin-bottom: 8px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .pk small { color: #8a9099; display: block; }
+  .m { font-size: 13px; min-height: 16px; margin-top: 10px; color: #d64545; }
+  input { height: 38px; border: 1px solid #d8dde3; border-radius: 10px; padding: 0 10px; font-size: 14px; width: 240px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>通行密钥</h1>
+  <div class="sub">NICKNAME · 注册后可在本页任一设备免密登录飞扬账号（RP ID=feiyang.ac.cn）</div>
+  <div id="list"></div>
+  <div style="display:flex;gap:8px;margin-top:16px;align-items:center">
+    <input id="pkname" placeholder="密钥名称（如：我的 MacBook）">
+    <button onclick="register()">注册通行密钥</button>
+  </div>
+  <div class="m" id="m"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const msg = t => { $('m').textContent = t || ''; };
+const NICK = NICKNAME_JSON;
+function b64uToBuf(b64) {
+  const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return buf.buffer;
+}
+function bufToB64u(buf) {
+  const b = new Uint8Array(buf); let s = '';
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function post(url, data) {
+  const r = await fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+async function loadList() {
+  const { body } = await post('?route=passkey/list', {});
+  const el = $('list'); el.innerHTML = '';
+  if (!body.success || !body.passkeys.length) { el.innerHTML = '<div class="pk"><small>还没有注册任何通行密钥</small></div>'; return; }
+  for (const k of body.passkeys) {
+    const row = document.createElement('div'); row.className = 'pk';
+    row.innerHTML = '<div><b>' + (k.name || ('密钥 #' + k.id)) + '</b><small>' + (k.last_used_at ? '最近使用 ' + k.last_used_at : '从未使用') + '</small></div>'
+      + '<button class="ghost" onclick="delKey(' + k.id + ')">删除</button>';
+    el.appendChild(row);
+  }
+}
+async function register() {
+  msg('');
+  try {
+    const { body } = await post('?route=passkey/register_options', {});
+    if (!body.success) throw new Error(body.status || 'options');
+    const opts = body.options.publicKey;
+    opts.challenge = b64uToBuf(opts.challenge);
+    opts.user = { id: b64uToBuf(opts.user.id), name: opts.user.name, displayName: opts.user.displayName };
+    opts.excludeCredentials = (opts.excludeCredentials || []).map(c => ({ id: b64uToBuf(c.id), type: c.type, transports: c.transports }));
+    const cred = await navigator.credentials.create({ publicKey: opts });
+    const r = await post('?route=passkey/register_verify', {
+      name: $('pkname').value.trim() || '通行密钥',
+      credential: {
+        id: cred.id,
+        credentialId: bufToB64u(cred.rawId),
+        rawId: bufToB64u(cred.rawId),
+        clientDataJSON: bufToB64u(cred.response.clientDataJSON),
+        attestationObject: bufToB64u(cred.response.attestationObject),
+      }
+    });
+    if (r.body.success) { msg('注册成功'); loadList(); }
+    else msg({ credential_taken: '该密钥已被其他账号注册', challenge_invalid: '已过期，请重试', attestation_failed: '注册校验失败：' + (r.body.message || '') }[r.body.status] || '注册失败');
+  } catch (err) {
+    msg(err && err.name === 'NotAllowedError' ? '已取消' : '注册失败：' + (err && (err.message || err.name)));
+  }
+}
+async function delKey(id) {
+  if (!confirm('确认删除该通行密钥？删除后对应设备将无法免密登录。')) return;
+  const { body } = await post('?route=passkey/delete', { id });
+  if (body.success) loadList(); else msg('删除失败');
+}
+loadList();
+</script>
+</body>
+</html>
+HTML;
+    }
     public static function list(): void {
         $identity = Authorize::currentIdentity();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
