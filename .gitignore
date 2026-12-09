@@ -1,8 +1,5 @@
-.gitignore: config.php
-keys/
-*.pem
-node_modules/
 config.php
 keys/
 *.pem
 vendor/
+node_modules/
