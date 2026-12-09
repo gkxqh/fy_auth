@@ -125,6 +125,63 @@ final class Authorize {
         exit;
     }
 
+    // ───────────────────── 邮箱发码 / 验码 / 绑定 ─────────────────────
+
+    public static function emailSend(): void {
+        $body = fy_json_body();
+        $email = isset($body['email']) && is_string($body['email']) ? $body['email'] : '';
+        $purpose = isset($body['purpose']) && is_string($body['purpose']) ? $body['purpose'] : 'login';
+        // bind 用途要求已登录（防未认证者对他人邮箱滥发）
+        if ($purpose === 'bind' && self::currentIdentity() === null) {
+            fy_json_out(['success' => false, 'status' => 'unauthorized'], 401);
+        }
+        fy_json_out(EmailAuth::send($email, $purpose));
+    }
+
+    /** 邮箱验证码登录：只认已绑定身份（邮箱不建号，绑定走 bind 流程） */
+    public static function emailVerify(): void {
+        $body = fy_json_body();
+        $email = EmailAuth::normalize(isset($body['email']) && is_string($body['email']) ? $body['email'] : '');
+        $code = isset($body['code']) && is_string($body['code']) ? trim($body['code']) : '';
+        if ($email === null || !preg_match('/^\d{6}$/', $code)) {
+            fy_json_out(['success' => false, 'status' => 'invalid_params'], 400);
+        }
+        if (RateGuard::count('ip:' . fy_client_ip(), 'email_fail_ip') >= 10) {
+            fy_json_out(['success' => false, 'status' => 'locked'], 429);
+        }
+        if (!EmailAuth::verifyCode($email, 'login', $code)) {
+            RateGuard::hit('rcpt:' . $email, 'email_fail');
+            RateGuard::hit('ip:' . fy_client_ip(), 'email_fail_ip');
+            fy_json_out(['success' => false, 'status' => 'invalid_code'], 400);
+        }
+        $identity = Identity::findByBinding('email', $email);
+        if ($identity === null) {
+            fy_json_out(['success' => false, 'status' => 'email_not_bound']);
+        }
+        self::createSession($identity, 'email');
+        fy_json_out(['success' => true, 'status' => 'logged_in', 'sub' => (string)$identity['id']]);
+    }
+
+    /** 绑定邮箱到当前登录会话（强制绑定状态机的落点）；验证码 purpose=bind */
+    public static function emailBind(): void {
+        $identity = self::currentIdentity();
+        if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
+        $body = fy_json_body();
+        $email = EmailAuth::normalize(isset($body['email']) && is_string($body['email']) ? $body['email'] : '');
+        $code = isset($body['code']) && is_string($body['code']) ? trim($body['code']) : '';
+        if ($email === null || !preg_match('/^\d{6}$/', $code)) {
+            fy_json_out(['success' => false, 'status' => 'invalid_params'], 400);
+        }
+        if (!EmailAuth::verifyCode($email, 'bind', $code)) {
+            fy_json_out(['success' => false, 'status' => 'invalid_code'], 400);
+        }
+        $r = Identity::setEmail((int)$identity['id'], $email, true);
+        if (!$r['ok']) {
+            fy_json_out(['success' => false, 'status' => $r['reason']], 409);
+        }
+        fy_json_out(['success' => true, 'status' => 'bound', 'sub' => (string)$identity['id']]);
+    }
+
     // ───────────────────── 短信发码 / 验码 ─────────────────────
 
     public static function smsSend(): void {
@@ -179,13 +236,7 @@ final class Authorize {
     // ───────────────────── 登录页 ─────────────────────
 
     private static function renderLogin(array $authorizeParams): void {
-        $hidden = '';
-        foreach (['client_id', 'redirect_uri', 'response_type', 'state', 'nonce', 'code_challenge', 'code_challenge_method', 'scope'] as $k) {
-            if (isset($authorizeParams[$k]) && is_scalar($authorizeParams[$k])) {
-                $hidden .= '<input type="hidden" name="' . htmlspecialchars($k, ENT_QUOTES) . '" value="'
-                    . htmlspecialchars((string)$authorizeParams[$k], ENT_QUOTES) . '">';
-            }
-        }
+        unset($authorizeParams); // 登录态种下后 location.reload() 复用当前 URL 的授权参数，无需表单携带
         header('Content-Type: text/html; charset=UTF-8');
         header('Cache-Control: no-store');
         echo <<<'HTML'
@@ -203,23 +254,27 @@ final class Authorize {
   .card { background: #fff; border-radius: 16px; padding: 36px 32px; width: 360px; max-width: 100%;
           box-shadow: 0 6px 24px rgba(0,0,0,.06); }
   h1 { font-size: 20px; color: #242632; margin-bottom: 4px; }
-  .sub { font-size: 13px; color: #8a9099; margin-bottom: 24px; }
-  input { width: 100%; height: 44px; border: 1px solid #d8dde3; border-radius: 10px; padding: 0 12px;
-          font-size: 15px; outline: none; margin-bottom: 12px; }
+  .sub { font-size: 13px; color: #8a9099; margin-bottom: 20px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 16px; background: #eef1f5; border-radius: 10px; padding: 4px; }
+  .tab { flex: 1; height: 36px; border: 0; border-radius: 8px; background: transparent; color: #5c6470; font-size: 14px; cursor: pointer; }
+  .tab.on { background: #fff; color: #242632; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  input { width: 100%; height: 44px; border: 1px solid #d8dde3; border-radius: 10px; padding: 0 12px; font-size: 15px; outline: none; margin-bottom: 12px; }
   input:focus { border-color: #4187f2; }
   .row { display: flex; gap: 8px; }
   .row input { flex: 1; margin-bottom: 12px; }
-  button { height: 44px; border: 0; border-radius: 10px; background: #4187f2; color: #fff;
-           font-size: 15px; font-weight: 600; cursor: pointer; }
+  button { height: 44px; border: 0; border-radius: 10px; background: #4187f2; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   .ghost { background: #eef4ff; color: #2c6fd6; width: 112px; flex: none; }
   .main { width: 100%; margin-top: 8px; }
+  .pane { display: none; } .pane.on { display: block; }
   .msg { font-size: 13px; margin-top: 12px; min-height: 18px; color: #d64545; }
   .foot { margin-top: 18px; font-size: 12px; color: #9aa1a9; text-align: center; }
   @media (prefers-color-scheme: dark) {
     body { background: #121212; }
     .card { background: #1f1f1f; box-shadow: 0 0 0 1px #333; }
     h1 { color: #e8eaed; } .sub, .foot { color: #9aa1a9; }
+    .tabs { background: #171717; }
+    .tab { color: #9aa1a9; } .tab.on { background: #2a2d31; color: #e8eaed; }
     input { background: #171717; border-color: #3a3f45; color: #e8eaed; }
     .ghost { background: #223047; color: #7db2f8; }
   }
@@ -229,12 +284,24 @@ final class Authorize {
 <div class="card">
   <h1>飞扬账号登录</h1>
   <div class="sub">登录后将继续跳转到申请访问的应用</div>
+  <div class="tabs">
+    <button type="button" class="tab on" id="tabEmail" onclick="switchTab('email')">邮箱</button>
+    <button type="button" class="tab" id="tabPhone" onclick="switchTab('phone')">手机号</button>
+  </div>
   <form id="f" onsubmit="return submitLogin(event)">
-    HIDDEN_FIELDS
-    <input id="phone" type="tel" maxlength="11" placeholder="手机号" autocomplete="tel" inputmode="numeric">
-    <div class="row">
-      <input id="code" type="text" maxlength="6" placeholder="短信验证码" inputmode="numeric">
-      <button type="button" class="ghost" id="sendBtn" onclick="sendCode()">发送验证码</button>
+    <div class="pane on" id="paneEmail">
+      <input id="email" type="email" maxlength="254" placeholder="已绑定的邮箱" autocomplete="email">
+      <div class="row">
+        <input id="ecode" type="text" maxlength="6" placeholder="邮箱验证码" inputmode="numeric">
+        <button type="button" class="ghost" id="esendBtn" onclick="sendEmailCode()">发送验证码</button>
+      </div>
+    </div>
+    <div class="pane" id="panePhone">
+      <input id="phone" type="tel" maxlength="11" placeholder="手机号" autocomplete="tel" inputmode="numeric">
+      <div class="row">
+        <input id="code" type="text" maxlength="6" placeholder="短信验证码" inputmode="numeric">
+        <button type="button" class="ghost" id="sendBtn" onclick="sendCode()">发送验证码</button>
+      </div>
     </div>
     <button type="submit" class="main" id="loginBtn">登录</button>
     <div class="msg" id="msg"></div>
@@ -244,33 +311,68 @@ final class Authorize {
 <script>
 const $ = id => document.getElementById(id);
 const msg = t => { $('msg').textContent = t || ''; };
+let mode = 'email';
+function switchTab(m) {
+  mode = m; msg('');
+  $('tabEmail').classList.toggle('on', m === 'email');
+  $('tabPhone').classList.toggle('on', m === 'phone');
+  $('paneEmail').classList.toggle('on', m === 'email');
+  $('panePhone').classList.toggle('on', m === 'phone');
+}
 async function post(url, data) {
   const r = await fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
   return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+function countdown(btn) {
+  btn.disabled = true; let left = 60;
+  const t = setInterval(() => { btn.textContent = left + 's'; if (--left < 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } }, 1000);
+}
+const SEND_ERR = {
+  too_frequent: '发送太频繁，请稍后再试',
+  hourly_limit: '发送次数已达上限，请 1 小时后再试',
+  ip_hourly_limit: '发送次数已达上限，请稍后再试',
+  mail_failed: '邮件发送失败，请稍后重试',
+  sms_failed: '短信发送失败，请稍后重试',
+  invalid_email: '邮箱格式不正确',
+  invalid_phone: '手机号格式不正确'
+};
+async function sendEmailCode() {
+  const email = $('email').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg('请输入正确的邮箱地址'); return; }
+  const btn = $('esendBtn'); btn.disabled = true;
+  const { body } = await post('?route=email/send', { email, purpose: 'login' });
+  if (body.success) { msg('验证码已发送，请查收邮件'); countdown(btn); }
+  else { msg(SEND_ERR[body.status] || '发送失败'); btn.disabled = false; }
 }
 async function sendCode() {
   const phone = $('phone').value.trim();
   if (!/^1\d{10}$/.test(phone)) { msg('请输入正确的 11 位手机号'); return; }
   const btn = $('sendBtn'); btn.disabled = true;
   const { body } = await post('?route=sms/send', { phone });
-  if (body.success) {
-    msg('验证码已发送');
-    let left = 60;
-    const t = setInterval(() => { btn.textContent = left + 's'; if (--left < 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } }, 1000);
-  } else {
-    msg({ too_frequent:'发送太频繁，请稍后再试', hourly_limit:'今日发送次数已达上限', sms_failed:'短信发送失败，请稍后重试', invalid_phone:'手机号格式不正确' }[body.status] || '发送失败');
-    btn.disabled = false;
-  }
+  if (body.success) { msg('验证码已发送'); countdown(btn); }
+  else { msg(SEND_ERR[body.status] || '发送失败'); btn.disabled = false; }
 }
 async function submitLogin(e) {
   e.preventDefault();
-  const phone = $('phone').value.trim(), code = $('code').value.trim();
-  if (!/^1\d{10}$/.test(phone)) { msg('请输入正确的手机号'); return false; }
+  const code = (mode === 'email' ? $('ecode') : $('code')).value.trim();
   if (!/^\d{6}$/.test(code)) { msg('请输入 6 位验证码'); return false; }
   $('loginBtn').disabled = true; msg('');
-  const { body } = await post('?route=sms/verify', { phone, code });
-  if (body.success) { location.reload(); return false; }
-  msg({ invalid_code:'验证码错误或已过期', locked:'尝试次数过多，请 10 分钟后再试', invalid_params:'参数有误' }[body.status] || '登录失败');
+  let resp;
+  if (mode === 'email') {
+    const email = $('email').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg('请输入正确的邮箱地址'); $('loginBtn').disabled = false; return false; }
+    resp = await post('?route=email/verify', { email, code });
+    if (resp.body.status === 'email_not_bound') {
+      msg('该邮箱未绑定飞扬账号：请先用手机号登录，再到账号中心绑定邮箱');
+      $('loginBtn').disabled = false; return false;
+    }
+  } else {
+    const phone = $('phone').value.trim();
+    if (!/^1\d{10}$/.test(phone)) { msg('请输入正确的手机号'); $('loginBtn').disabled = false; return false; }
+    resp = await post('?route=sms/verify', { phone, code });
+  }
+  if (resp.body.success) { location.reload(); return false; }
+  msg({ invalid_code: '验证码错误或已过期', locked: '尝试次数过多，请 10 分钟后再试', invalid_params: '参数有误' }[resp.body.status] || '登录失败');
   $('loginBtn').disabled = false;
   return false;
 }

@@ -50,10 +50,11 @@ final class Identity {
 
     /**
      * 绑定邮箱（唯一性走 fy_identity_bindings(provider='email') 约束）。
+     * $verified=true 时置 email_status='verified'（验证码绑定成功后调用）。
      * 返回 ['ok'=>true] 或 ['ok'=>false,'reason'=>'email_taken'|'invalid']。
      * 成功时同步 identity.email 资料字段。
      */
-    public static function setEmail(int $identityId, string $email): array {
+    public static function setEmail(int $identityId, string $email, bool $verified = false): array {
         $email = strtolower(trim($email));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
             return ['ok' => false, 'reason' => 'invalid'];
@@ -77,8 +78,9 @@ final class Identity {
             $st->execute([$identityId, $email]);
             if ($st->rowCount() === 0) { return ['ok' => false, 'reason' => 'email_taken']; }
         }
-        $st = $pdo->prepare("UPDATE fy_identity SET email = ? WHERE id = ?");
-        $st->execute([$email, $identityId]);
+        $st = $pdo->prepare(
+            "UPDATE fy_identity SET email = ?, email_status = IF(?, 'verified', email_status) WHERE id = ?");
+        $st->execute([$email, $verified ? 1 : 0, $identityId]);
         return ['ok' => true];
     }
 

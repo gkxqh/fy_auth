@@ -42,6 +42,14 @@ return [
         'template_param_min'=> '10',
     ],
 
+    // 邮件（与 focapi config.php email 相同值：smtp.feishu.cn noreply@feiyang.ac.cn）
+    'email' => [
+        'smtp_host' => 'smtp.feishu.cn',
+        'smtp_port' => 465,
+        'username'  => 'REPLACE_ME',   // noreply@feiyang.ac.cn
+        'password'  => 'REPLACE_ME',
+    ],
+
     // 微信小程序（与 focapi config.php wechat 相同值）
     'wechat' => [
         'app_id'     => 'REPLACE_ME',

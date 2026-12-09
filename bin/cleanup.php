@@ -8,23 +8,13 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { exit('cli only'); }
 
 require __DIR__ . '/../src/bootstrap.php';
-require __DIR__ . '/../src/Jwt.php';
-require __DIR__ . '/../src/Identity.php';
-require __DIR__ . '/../src/RateGuard.php';
-require __DIR__ . '/../src/SmsAuth.php';
-require __DIR__ . '/../src/Sms.php';
-require __DIR__ . '/../src/Wechat.php';
-require __DIR__ . '/../src/TokenService.php';
-require __DIR__ . '/../src/Authorize.php';
-require __DIR__ . '/../src/QrLogin.php';
-require __DIR__ . '/../src/Verify.php';
-require __DIR__ . '/../src/Manage.php';
 
 $pdo = fy_db();
 $jobs = [
     'auth_codes'    => ["DELETE FROM fy_oauth_auth_codes WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 DAY)", 1],
     'sessions'      => ["DELETE FROM fy_oidc_sessions WHERE expires_at < NOW()", 0],
     'sms_codes'     => ["DELETE FROM fy_oauth_sms_codes WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 DAY)", 1],
+    'email_codes'   => ["DELETE FROM fy_oauth_email_codes WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 DAY)", 1],
     'access_tokens' => ["DELETE FROM fy_oauth_access_tokens WHERE expires_at < DATE_SUB(NOW(), INTERVAL 30 DAY)", 30],
     'refresh_tokens'=> ["DELETE FROM fy_oauth_refresh_tokens WHERE expires_at < DATE_SUB(NOW(), INTERVAL 90 DAY)", 90],
     'rate_guard'    => ["DELETE FROM fy_oauth_rate_guard WHERE bucket < DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 2 DAY), '%Y%m%d%H')", 2],

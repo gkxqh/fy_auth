@@ -110,6 +110,7 @@ final class TokenService {
             case 'authorization_code': self::grantAuthCode($body); break;
             case 'refresh_token':      self::grantRefresh($body); break;
             case 'fy_sms':             self::grantSms($body); break;
+            case 'fy_email':           self::grantEmail($body); break;
             case 'fy_wechat_mp':       self::grantWechat($body); break;
             case 'fy_qr':              self::grantQr($body); break;
             default: fy_json_out(['error' => 'unsupported_grant_type'], 400);
@@ -235,6 +236,36 @@ final class TokenService {
             fy_json_out(['error' => 'unregistered', 'error_description' => 'register first'], 400);
         }
         fy_json_out(self::issue($identity, $client['client_id'], '', 'sms'));
+    }
+
+    // ─────────────────────── fy_email ───────────────────────
+
+    private static function grantEmail(array $body): void {
+        $client = self::requireClient($body);
+        if ($client === null) { fy_json_out(['error' => 'invalid_client'], 401); }
+        $email = isset($body['email']) && is_string($body['email']) ? trim($body['email']) : '';
+        $code = isset($body['code']) && is_string($body['code']) ? trim($body['code']) : '';
+        $email = EmailAuth::normalize($email);
+        if ($email === null || !preg_match('/^\d{6}$/', $code)) {
+            fy_json_out(['error' => 'invalid_request'], 400);
+        }
+        // 防爆破：同邮箱 10 分钟失败 ≥5 锁定（与短信同款口径）
+        if (RateGuard::count('rcpt:' . $email, 'email_fail') >= 5) {
+            fy_json_out(['error' => 'slow_down', 'error_description' => 'locked 10min'], 429);
+        }
+
+        if (!EmailAuth::verifyCode($email, 'login', $code)) {
+            RateGuard::hit('rcpt:' . $email, 'email_fail');
+            fy_json_out(['error' => 'invalid_grant', 'error_description' => 'bad code'], 400);
+        }
+
+        // 邮箱登录不建号：必须已通过绑定流程关联飞扬账号
+        $identity = Identity::findByBinding('email', $email);
+        if ($identity === null) {
+            fy_json_out(['error' => 'unregistered', 'error_description' => 'email not bound'], 400);
+        }
+        RateGuard::reset('rcpt:' . $email, 'email_fail');
+        fy_json_out(self::issue($identity, $client['client_id'], '', 'email'));
     }
 
     // ─────────────────────── fy_wechat_mp ───────────────────────

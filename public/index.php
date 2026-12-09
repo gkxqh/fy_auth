@@ -8,8 +8,10 @@ require __DIR__ . '/../src/bootstrap.php';
 require __DIR__ . '/../src/Jwt.php';
 require __DIR__ . '/../src/Identity.php';
 require __DIR__ . '/../src/RateGuard.php';
+require __DIR__ . '/../src/Mail.php';         // PHPMailer（收编自 focapi，smtp.feishu.cn 生产通道）
 require __DIR__ . '/../src/Sms.php';          // 收编自 focapi utils/sms.php（生产验证过的阿里云适配器）
 require __DIR__ . '/../src/SmsAuth.php';
+require __DIR__ . '/../src/EmailAuth.php';
 require __DIR__ . '/../src/Wechat.php';
 require __DIR__ . '/../src/TokenService.php';
 require __DIR__ . '/../src/Authorize.php';
@@ -44,7 +46,7 @@ switch ($route) {
             'jwks_uri' => $cfg['base_url'] . '/?route=jwks',
             'end_session_endpoint' => $cfg['base_url'] . '/?route=logout',
             'response_types_supported' => ['code'],
-            'grant_types_supported' => ['authorization_code', 'refresh_token', 'fy_sms', 'fy_wechat_mp', 'fy_qr'],
+            'grant_types_supported' => ['authorization_code', 'refresh_token', 'fy_sms', 'fy_email', 'fy_wechat_mp', 'fy_qr'],
             'code_challenge_methods_supported' => ['S256'],
             'scopes_supported' => ['openid', 'profile', 'fy_role'],
             'subject_types_supported' => ['public'],
@@ -90,6 +92,22 @@ switch ($route) {
     case 'sms/verify':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
         Authorize::smsVerify();
+        break;
+
+    // ── 邮箱通道（登录 + 会话内绑定） ──
+    case 'email/send':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        Authorize::emailSend();
+        break;
+
+    case 'email/verify':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        Authorize::emailVerify();
+        break;
+
+    case 'email/bind':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        Authorize::emailBind();
         break;
 
     case 'logout':
