@@ -27,16 +27,27 @@ final class Manage {
         $username = isset($body['username']) && is_string($body['username']) ? trim($body['username']) : '';
         $password = isset($body['password']) && is_string($body['password']) ? $body['password'] : '';
         if ($username === '' || $password === '') { fy_json_out(['success' => false, 'message' => '请输入用户名与密码'], 400); }
+
+        // 防爆破：同用户名 10 分钟内失败 ≥5 锁定；同 IP 10 分钟内失败 ≥10 锁定
+        if (RateGuard::count('user:' . $username, 'manage_fail') >= 5
+            || RateGuard::count('ip:' . fy_client_ip(), 'manage_fail_ip') >= 10) {
+            fy_json_out(['success' => false, 'message' => '尝试次数过多，请 10 分钟后再试'], 429);
+        }
+
         $st = fy_db()->prepare("SELECT * FROM fy_admins WHERE username = ? LIMIT 1");
         $st->execute([$username]);
         $admin = $st->fetch();
         if ($admin === false || !password_verify($password, (string)$admin['password'])) {
+            RateGuard::hit('user:' . $username, 'manage_fail');
+            RateGuard::hit('ip:' . fy_client_ip(), 'manage_fail_ip');
             fy_json_out(['success' => false, 'message' => '用户名或密码错误'], 401);
         }
         // super：全权；active（维修部长等）：仅授予/收回技术员，不可设 admin 与部长
         if (!in_array(($admin['role'] ?? ''), ['super', 'active'], true)) {
             fy_json_out(['success' => false, 'message' => '该账号无统一身份管理权限'], 403);
         }
+        RateGuard::reset('user:' . $username, 'manage_fail');
+        RateGuard::reset('ip:' . fy_client_ip(), 'manage_fail_ip');
         // cookie 值 = username|HMAC(username)，服务端重算校验，防伪造
         setcookie(self::COOKIE, $username . '|' . self::sign($username), [
             'expires' => time() + 43200, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax',

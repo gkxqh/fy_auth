@@ -118,10 +118,16 @@ BASE=https://auth.feiyang.ac.cn CLIENT_SECRET=<focapp明文> bash tests/e2e.sh
 
 - 授权码 10 分钟一次性（原子消费）；公共客户端强制 S256 PKCE；redirect_uri 逐字匹配
 - refresh 轮换 + 重放检测（重放→吊销该身份该客户端全部令牌）
-- 短信：60s 冷却 + 每小时 5 条（fy_sms_log）+ 10 分钟失败 5 次锁定；验证码只存 sha256
+- 短信：按号 60s 冷却+每小时 5 条（fy_sms_log）+ 按IP 每小时 20 条（fy_oauth_rate_guard，防换号轰炸）；验证码只存 sha256
+- 管理页登录：同用户名 10 分钟失败 5 次锁定 + 同 IP 失败 10 次锁定（RateGuard）
+- 令牌签发统一走 `Identity::findActive()`——disabled 身份（并号退役/封禁）不得续期任何令牌
+- 邮箱唯一绑定：写入唯一入口 `Identity::setEmail()`，走 `fy_identity_bindings(provider='email')` 约束
+- 过期数据清理：`bin/cleanup.php`（cron 每小时）——授权码 1 天/会话即期/短信码 1 天/access 30 天/refresh 90 天/频控桶 2 天
+- 扫码 confirm 过渡期兼容 focapi 存量 token（`Verify::identityFromBearerOrLegacy()`），存量 token 只映射身份、不扩权
 - 所有查询参数化；注册/登录防爆破语义与存量 phonelogin 对齐
 - 密钥/secret 全部在 config.php（不入库不入 git）；审计：fy_admin_logs
 - 已知未修（沿 AGENT.md 记录）：focapi ticket/set 服务端不校验状态机；phonelogin.php 硬编码审核凭据（P6 移入 config）
+- **待实测**：阿里云短信真实发送（已收编 focapi 生产 Sms 类并按其调用方式重写，但真实出短信需一次真机验证）
 
 ## 回滚
 

@@ -83,6 +83,7 @@ function fy_now_mysql(): string {
 
 // 过期时间统一由 SQL 计：DATE_ADD(NOW(), INTERVAL x SECOND)
 function fy_require_https(): void {
+    if (PHP_SAPI === 'cli') { return; }   // bin/cleanup.php 等 CLI 入口跳过
     $isLocal = ($_SERVER['HTTP_HOST'] ?? '') === '127.0.0.1';
     if (!$isLocal && (($_SERVER['HTTPS'] ?? '') !== 'on' && ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') !== 'https')) {
         http_response_code(400);

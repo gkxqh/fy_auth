@@ -152,7 +152,7 @@ final class TokenService {
             }
         }
 
-        $identity = Identity::find((int)$row['identity_id']);
+        $identity = Identity::findActive((int)$row['identity_id']);
         if ($identity === null) { fy_json_out(['error' => 'invalid_grant'], 400); }
         $resp = self::issue($identity, $client['client_id'], (string)($row['nonce'] ?? ''), (string)$row['auth_method']);
         fy_json_out($resp);
@@ -187,7 +187,7 @@ final class TokenService {
             fy_json_out(['error' => 'invalid_grant'], 400);
         }
 
-        $identity = Identity::find((int)$row['identity_id']);
+        $identity = Identity::findActive((int)$row['identity_id']);
         if ($identity === null) { fy_json_out(['error' => 'invalid_grant'], 400); }
 
         $resp = self::issue($identity, $client['client_id'], '', 'refresh');
@@ -286,7 +286,7 @@ final class TokenService {
         $st->execute([(int)$row['user_id']]);
         $link = $st->fetch();
         if ($link === false) { fy_json_out(['error' => 'invalid_grant'], 400); }
-        $identity = Identity::find((int)$link['identity_id']);
+        $identity = Identity::findActive((int)$link['identity_id']);
         if ($identity === null) { fy_json_out(['error' => 'invalid_grant'], 400); }
         fy_json_out(self::issue($identity, $client['client_id'], '', 'qr'));
     }

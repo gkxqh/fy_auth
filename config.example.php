@@ -32,12 +32,13 @@ return [
     // 管理页会话签名密钥（随机 32 字节 hex）
     'manage_secret' => 'REPLACE_ME_RANDOM_HEX',
 
-    // 短信：与 focapi 同一阿里云账号与模板（模板 code 见 focapi config.php sms.template_ids）
+    // 短信：与 focapi 同一阿里云账号与模板集（数字 PNVS 模板由 src/Sms.php 自动路由
+    // 到 SendSmsVerifyCode/dypnsapi；标准 SMS_xxx 走 SendSms/dysmsapi）
     'sms' => [
         'access_key_id'     => 'REPLACE_ME',
         'access_key_secret' => 'REPLACE_ME',
-        'sign_name'         => '速通互联验证码',
-        'template_code'     => 'REPLACE_ME',     // verification 模板
+        'sign_name'         => 'REPLACE_ME',
+        'template_ids'      => ['verification' => 'REPLACE_ME'],  // 与 focapi config.php sms.template_ids 同值
         'template_param_min'=> '10',
     ],
 

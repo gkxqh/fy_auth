@@ -37,9 +37,9 @@ final class QrLogin {
         fy_json_out(['success' => true, 'session_id' => $sessionId, 'poll_token' => $pollToken, 'expires_in' => 120]);
     }
 
-    /** POST route=qr/confirm —— 需 Bearer IdP JWT；mode=scan/confirm/cancel */
+    /** POST route=qr/confirm —— 需 Bearer（IdP JWT；过渡期兼容 focapi 存量 token）；mode=scan/confirm/cancel */
     public static function confirm(): void {
-        $identity = Verify::identityFromBearer();
+        $identity = Verify::identityFromBearerOrLegacy();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
 
         $body = fy_json_body();

@@ -7,6 +7,8 @@ declare(strict_types=1);
 require __DIR__ . '/../src/bootstrap.php';
 require __DIR__ . '/../src/Jwt.php';
 require __DIR__ . '/../src/Identity.php';
+require __DIR__ . '/../src/RateGuard.php';
+require __DIR__ . '/../src/Sms.php';          // 收编自 focapi utils/sms.php（生产验证过的阿里云适配器）
 require __DIR__ . '/../src/SmsAuth.php';
 require __DIR__ . '/../src/Wechat.php';
 require __DIR__ . '/../src/TokenService.php';

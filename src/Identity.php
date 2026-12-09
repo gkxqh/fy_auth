@@ -19,7 +19,7 @@ final class Identity {
         return $row === false ? null : $row;
     }
 
-    /** 按 id 取身份 */
+    /** 按 id 取身份（不过滤状态；令牌签发前必须再查 status） */
     public static function find(int $id): ?array {
         $st = fy_db()->prepare(
             "SELECT i.*, r.role, r.department, r.is_dept_head
@@ -28,6 +28,47 @@ final class Identity {
         $st->execute([$id]);
         $row = $st->fetch();
         return $row === false ? null : $row;
+    }
+
+    /** 按 id 取活跃身份（令牌签发/授权统一走这里，杜绝 disabled 身份续期） */
+    public static function findActive(int $id): ?array {
+        $row = self::find($id);
+        if ($row === null || ($row['status'] ?? '') !== 'active') { return null; }
+        return $row;
+    }
+
+    /**
+     * 绑定邮箱（唯一性走 fy_identity_bindings(provider='email') 约束）。
+     * 返回 ['ok'=>true] 或 ['ok'=>false,'reason'=>'email_taken'|'invalid']。
+     * 成功时同步 identity.email 资料字段。
+     */
+    public static function setEmail(int $identityId, string $email): array {
+        $email = strtolower(trim($email));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
+            return ['ok' => false, 'reason' => 'invalid'];
+        }
+        $pdo = fy_db();
+        $st = $pdo->prepare(
+            "SELECT b.identity_id, i.status FROM fy_identity_bindings b
+             JOIN fy_identity i ON i.id = b.identity_id
+             WHERE b.provider = 'email' AND b.provider_uid = ? LIMIT 1");
+        $st->execute([$email]);
+        $row = $st->fetch();
+        if ($row !== false && (int)$row['identity_id'] !== $identityId) {
+            // 已被占用：仅当占用方是 disabled 的残留绑定时允许回收迁移
+            if (($row['status'] ?? '') === 'active') { return ['ok' => false, 'reason' => 'email_taken']; }
+            $st = $pdo->prepare(
+                "UPDATE fy_identity_bindings SET identity_id = ? WHERE provider='email' AND provider_uid = ?");
+            $st->execute([$identityId, $email]);
+        } elseif ($row === false) {
+            $st = $pdo->prepare(
+                "INSERT IGNORE INTO fy_identity_bindings (identity_id, provider, provider_uid) VALUES (?, 'email', ?)");
+            $st->execute([$identityId, $email]);
+            if ($st->rowCount() === 0) { return ['ok' => false, 'reason' => 'email_taken']; }
+        }
+        $st = $pdo->prepare("UPDATE fy_identity SET email = ? WHERE id = ?");
+        $st->execute([$email, $identityId]);
+        return ['ok' => true];
     }
 
     /** 按外部身份绑定取（provider + uid） */
@@ -75,9 +116,9 @@ final class Identity {
         return $st->rowCount() > 0;
     }
 
-    /** 补齐/更新资料字段（仅白名单键） */
+    /** 补齐/更新资料字段（仅白名单键；email 不在此列——唯一入口是 setEmail()，走绑定唯一约束） */
     public static function updateProfile(int $id, array $fields): void {
-        $allowed = ['nickname', 'campus', 'avatar', 'email', 'email_status'];
+        $allowed = ['nickname', 'campus', 'avatar'];
         $sets = [];
         $vals = [];
         foreach ($allowed as $key) {
@@ -107,10 +148,11 @@ final class Identity {
     }
 
     /**
-     * 并号：把 $from 并入 $to（$to 为手机号持有者，信息通常更完整）。
-     * 策略：bindings 全部迁到 $to；links 迁移并把 $to 的 primary 行保持不变；
-     * 角色取两方中更高权限（admin > technician > user），部长/部门以非空为准；
-     * $from 置 disabled、phone 清空。
+     * 并号：把 $from 并入 $to（$to 为手机号持有者）。
+     * 步骤：①bindings 全迁；②links 全迁（保留 is_primary 标记）；
+     * ③主行归一：to 已有主行→全部降为非主；to 无主行且 from 有→from 的主行升级为 to 的主行；
+     * ④角色取高权限、部门/部长以非空为准；⑤资料补齐；⑥吊销双方全部令牌并退役 from。
+     * 注意：吊销必须覆盖双方——to 的旧令牌里 claims 可能低于合并后的角色，重登以刷新。
      */
     public static function merge(int $fromId, int $toId): int {
         $pdo = fy_db();
@@ -118,24 +160,41 @@ final class Identity {
         $to = self::find($toId);
         if ($from === null || $to === null) { throw new RuntimeException('identity missing'); }
 
+        // ① bindings 全迁（uk(provider,uid) 下 from 的绑定键不会与 to 重复：同一 uid 只可能属于一个身份）
         $st = $pdo->prepare("UPDATE fy_identity_bindings SET identity_id = ? WHERE identity_id = ?");
         $st->execute([$toId, $fromId]);
 
-        $st = $pdo->prepare(
-            "UPDATE fy_identity_links SET identity_id = ?, is_primary = 0
-             WHERE identity_id = ? AND is_primary = 0");
+        // ② links 全迁（fy_user_id 为 PK，from/to 的链接行天然不重叠）
+        $st = $pdo->prepare("UPDATE fy_identity_links SET identity_id = ? WHERE identity_id = ?");
         $st->execute([$toId, $fromId]);
-        // from 的主业务行若比 to 的更可用（verified/immed），交换 primary —— 由调用方在业务侧校验后决定，
-        // IdP 层保守起见仅当 to 无主行时才接管：
-        $st = $pdo->prepare(
-            "UPDATE fy_identity_links l JOIN fy_identity i ON i.id = l.identity_id
-             SET l.is_primary = 1, i.primary_user_id = l.fy_user_id
-             WHERE l.identity_id = ? AND l.fy_user_id = (
-                 SELECT fy_user_id FROM fy_identity_links WHERE identity_id = ? AND is_primary = 1 LIMIT 1
-             ) AND (SELECT primary_user_id FROM fy_identity WHERE id = ?) IS NULL");
-        $st->execute([$toId, $fromId, $toId]);
 
-        // 角色合并：高权限优先
+        // ③ 主行归一
+        if (!empty($to['primary_user_id'])) {
+            // to 已有主行：把迁移过来的所有链接降为非主，并保证主行标记与 primary_user_id 一致
+            $st = $pdo->prepare(
+                "UPDATE fy_identity_links SET is_primary = 0
+                 WHERE identity_id = ? AND fy_user_id <> ?");
+            $st->execute([$toId, (int)$to['primary_user_id']]);
+            $st = $pdo->prepare(
+                "UPDATE fy_identity_links SET is_primary = 1
+                 WHERE identity_id = ? AND fy_user_id = ?");
+            $st->execute([$toId, (int)$to['primary_user_id']]);
+        } else {
+            // to 无主行：从 from 的主行里接管（from 链接行已迁到 to 名下且保留 is_primary=1 标记）
+            $st = $pdo->prepare(
+                "SELECT fy_user_id FROM fy_identity_links
+                 WHERE identity_id = ? AND is_primary = 1 LIMIT 1");
+            $st->execute([$toId]);
+            $row = $st->fetch();
+            $primary = $row === false ? ($from['primary_user_id'] ?? null) : $row['fy_user_id'];
+            if ($primary !== null) {
+                $st = $pdo->prepare(
+                    "UPDATE fy_identity SET primary_user_id = ? WHERE id = ? AND primary_user_id IS NULL");
+                $st->execute([(int)$primary, $toId]);
+            }
+        }
+
+        // ④ 角色合并：高权限优先
         $rank = ['user' => 0, 'technician' => 1, 'admin' => 2];
         $newRole = ($rank[$from['role'] ?? 'user'] >= $rank[$to['role'] ?? 'user'])
             ? ($from['role'] ?? 'user') : ($to['role'] ?? 'user');
@@ -147,14 +206,16 @@ final class Identity {
              ON DUPLICATE KEY UPDATE role = VALUES(role), department = VALUES(department), is_dept_head = VALUES(is_dept_head)");
         $st->execute([$toId, $newRole, $newDept, $newHead]);
 
-        // 资料补齐：to 缺的字段用 from 的
+        // ⑤ 资料补齐：to 缺的字段用 from 的
         $patch = [];
-        foreach (['nickname', 'campus', 'avatar', 'email'] as $f) {
+        foreach (['nickname', 'campus', 'avatar'] as $f) {
             if (empty($to[$f]) && !empty($from[$f])) { $patch[$f] = $from[$f]; }
         }
         self::updateProfile($toId, $patch);
 
-        // from 退役
+        // ⑥ 吊销双方令牌/会话（角色与身份变更立即生效），退役 from
+        self::revokeAll($fromId);
+        self::revokeAll($toId);
         $st = $pdo->prepare("UPDATE fy_identity SET status = 'disabled', phone = NULL WHERE id = ?");
         $st->execute([$fromId]);
         return $toId;

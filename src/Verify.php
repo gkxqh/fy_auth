@@ -42,4 +42,54 @@ final class Verify {
         $row = $st->fetch();
         return $row === false ? null : $row;
     }
+
+    /**
+     * 过渡期兼容：先试 IdP JWT；失败则回退识别 focapi 存量 token
+     * （fy_app_tokens 30 天 / fy_users.access_token 1 小时）。
+     * 用途：扫码登录 confirm——App 尚未切 IdP 前，扫码方手里是旧 token。
+     * 存量 token 只映射到身份（经 fy_identity_links），不获得超出旧语义的能力。
+     */
+    public static function identityFromBearerOrLegacy(): ?array {
+        $id = self::identityFromBearer();
+        if ($id !== null) { return $id; }
+
+        $hdr = $_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+        if (!is_string($hdr) || stripos($hdr, 'bearer ') !== 0) { return null; }
+        $token = trim(substr($hdr, 7));
+        if ($token === '' || strlen($token) > 100) { return null; }
+
+        // 路径 1：fy_app_tokens（App 30 天 token）
+        $st = fy_db()->prepare(
+            "SELECT t.user_id FROM fy_app_tokens t
+             WHERE t.token = ? AND t.expires_at > NOW() LIMIT 1");
+        $st->execute([$token]);
+        $row = $st->fetch();
+        if ($row !== false) {
+            return self::identityByFyUserId((int)$row['user_id']);
+        }
+
+        // 路径 2：fy_users.access_token（小程序 1 小时 token）
+        $st = fy_db()->prepare(
+            "SELECT u.id FROM fy_users u
+             WHERE u.access_token = ? AND u.token_expiry > NOW() LIMIT 1");
+        $st->execute([$token]);
+        $row = $st->fetch();
+        if ($row !== false) {
+            return self::identityByFyUserId((int)$row['id']);
+        }
+        return null;
+    }
+
+    /** fy_users 行 → 所属活跃身份 */
+    private static function identityByFyUserId(int $fyUserId): ?array {
+        $st = fy_db()->prepare(
+            "SELECT i.*, r.role, r.department, r.is_dept_head
+             FROM fy_identity_links l
+             JOIN fy_identity i ON i.id = l.identity_id AND i.status = 'active'
+             LEFT JOIN fy_identity_role r ON r.identity_id = i.id
+             WHERE l.fy_user_id = ? LIMIT 1");
+        $st->execute([$fyUserId]);
+        $row = $st->fetch();
+        return $row === false ? null : $row;
+    }
 }
