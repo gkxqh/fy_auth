@@ -90,9 +90,10 @@ final class Account {
         $phoneMasked = $phone !== '' ? substr($phone, 0, 3) . '****' . substr($phone, -4) : '未绑定';
         $email = (string)($identity['email'] ?? '');
         $emailBound = $email !== '';
+        $memberSince = substr((string)($identity['member_since'] ?? $identity['created_at'] ?? ''), 0, 10);
         $avatarChar = mb_substr($nick !== '' ? $nick : '飞', 0, 1);
         $created = substr((string)($identity['created_at'] ?? ''), 0, 10);
-        $memberDays = $identity['created_at'] ? max(1, (int)ceil((time() - strtotime((string)$identity['created_at'])) / 86400)) : 1;
+        $memberDays = $memberSince !== '' ? max(1, (int)ceil((time() - strtotime($memberSince)) / 86400)) : 1;
 
         $html = <<<HTML
 <!DOCTYPE html>
@@ -324,7 +325,7 @@ HTML;
             'EMAIL_VIEW'   => $emailView,
             'EMAIL_STAT'   => $emailBound ? '1' : '0',
                         'MEMBERSINCE'  => htmlspecialchars($memberSince, ENT_QUOTES),
-'MEMBER_DAYS'  => (string)$memberDays,
+            'MEMBER_DAYS'  => (string)$memberDays,
         ];
         $html = strtr($html, $repl);
         echo $html;
