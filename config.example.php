@@ -42,6 +42,16 @@ return [
         'template_param_min'=> '10',
     ],
 
+    // 七牛（与 focapi config.php qiniu 相同值：头像/图片存取与直传）
+    'qiniu' => [
+        'accessKey'     => 'REPLACE_ME',
+        'secretKey'     => 'REPLACE_ME',
+        'bucket'        => 'REPLACE_ME',
+        'domain'        => 'https://assets.feiyang.ac.cn',
+        'uploadUrl'     => 'https://up-z2.qiniup.com/',
+        'legacyDomains' => ['qncdn.feiyang.ac.cn'],
+    ],
+
     // 邮件（与 focapi config.php email 相同值：smtp.feishu.cn noreply@feiyang.ac.cn）
     'email' => [
         'smtp_host' => 'smtp.feishu.cn',
