@@ -34,7 +34,8 @@
 │   ├── 002_seed_from_fy_users.sql  # 种子迁移（幂等；19 组重号取主行，其余链接）
 │   ├── auth.feiyang.ac.cn.conf.example # OpenResty 站点样例
 │   └── patches/                # P3 focapi token.php 接入补丁（先审后上）
-├── tests/e2e.sh                # curl 全链路自测
+├── tests/e2e.sh                # curl 全链路自测（含真实短信，--grant/--code 手工回填）
+├── tests/smoke.php             # 生产全链路自测（临时 199 号身份，不发短信，自动清理）
 └── COORDINATION.md             # 与 identity-sync/passkey 在建工作的协调材料（先读）
 ```
 
@@ -71,14 +72,44 @@ docker exec -i mysql mysql -ufoc -p*** foc < 002_seed_from_fy_users.sql
 
 # 2. 代码 + 配置 + 密钥
 mkdir -p /www/sites/auth.feiyang.ac.cn/{index,app,keys}   # webroot / 源码 / 密钥
-# 上传 src/ 到 app/，public/index.php 到 index/，config.php（改真实值）到 app/，chmod 640
+# 上传 src/ 到 app/src/，public/index.php 到 index/，config.php（改真实值）到 app/
+ln -sfn /www/sites/auth.feiyang.ac.cn/app/src /www/sites/auth.feiyang.ac.cn/src
 openssl genrsa -out keys/jwt_private.pem 2048
 openssl rsa -in keys/jwt_private.pem -pubout -out keys/jwt_public.pem
 # 生成 fy_oauth_clients 三行（focapp/fymp/newrepair，secret=openssl rand -hex 24，bcrypt 入库）
+# 权限：属组必须与容器内 www-data 对齐（gid 1000）
+chgrp -R 1000 /www/sites/auth.feiyang.ac.cn
+chmod 644 app/src/*.php index/index.php
+chmod 640 app/config.php keys/jwt_private.pem
+chmod 750 keys
 
-# 3. OpenResty conf + reload；DNS CNAME auth → feiyang.ac.cn
-# 4. 自测：tests/e2e.sh（对 https://auth.feiyang.ac.cn）
+# 3. OpenResty conf + reload；DNS：feiyang.ac.cn 加 A 47.102.111.132（auth 子域）
+# 4. 自测
+BASE=https://auth.feiyang.ac.cn CLIENT_SECRET=<focapp明文> bash tests/e2e.sh
+# 无短信全链路（需 root，脚本只在 199 测试号上建临时身份并自动清理）：
+#   docker cp /opt/feiyang-auth-backups/clients-secrets.txt php8-0:/tmp/clients-secrets.txt
+#   docker cp tests/smoke.php php8-0:/www/sites/auth.feiyang.ac.cn/log/_smoke.php
+#   docker exec php8-0 php /www/sites/auth.feiyang.ac.cn/log/_smoke.php
 ```
+
+## 部署现状（2026-12-09 实测）
+
+| 项 | 状态 |
+|---|---|
+| 站点 | `auth.feiyang.ac.cn` → `/www/sites/auth.feiyang.ac.cn/index/`；OpenResty `conf.d/auth.feiyang.ac.cn.conf`，证书软链 admin 站泛域名 |
+| 数据库 | `foc` 库 10 张新表；**11084 身份 / 11115 链接 / 11 admin / 287 technician**（与存量严格一致） |
+| 客户端 | `focapp` / `fymp` / `newrepair` 已登记，bcrypt 入库；明文在 `/opt/feiyang-auth-backups/clients-secrets.txt`（root 600） |
+| 自测 | `tests/smoke.php` **14/14 通过**：discovery/jwks、fy_sms、userinfo、refresh 轮换+重放、authorize+PKCE、code 重放 |
+| DNS | **待办**：`auth.feiyang.ac.cn` 公网 NXDOMAIN，需在 `feiyang.ac.cn` 加 A 记录 `47.102.111.132`（或 CNAME `feiyang.ac.cn`） |
+| focapi 补丁 | 未上线（P3；需在新机 10.66.66.2 部署，见 `deploy/patches/`） |
+
+部署权限要点（容器内外 gid 映射坑，最容易踩）：
+
+- php8-0 容器内 `www-data` = uid/gid **1000**，而宿主机上 gid 1000 的组名是 `admin`；整棵站点树属组必须是 `1000`（`chgrp -R 1000`）。
+- `app/config.php` 640 root:1000；`keys/jwt_private.pem` **640 root:1000**（fpm worker 要读私钥才能签发 JWT，600 root:root 会导致 `private key unreadable`）；`keys/` 750。
+- `public/index.php` 放在 `index/`，源码在 `app/src/`，站点根需 `src -> app/src` 软链（入口按 `__DIR__/../src/*.php` 加载）。
+- 站点 access log 格式不含 query string，授权码/验证码不会落日志。
+- `bootstrap.php` 已关闭 `display_errors`，错误只进 php-fpm 日志。
 
 ## 安全要点
 

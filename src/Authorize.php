@@ -86,7 +86,7 @@ final class Authorize {
         }
 
         $identity = self::currentIdentity();
-        if ($identity === null) { self::renderLogin($params); }
+        if ($identity === null) { self::renderLogin($params); exit; }
         self::issueCodeAndRedirect($identity, $client, $redirect, $state, $nonce, $challenge, $challengeMethod);
     }
 

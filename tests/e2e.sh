@@ -23,9 +23,9 @@ curl -sf "$BASE/?route=jwks" | grep -q '"kty":"RSA"' && ok jwks || bad jwks
 
 say "sms send + bad code"
 curl -sf -X POST "$BASE/?route=sms/send" -H 'Content-Type: application/json' -d "{\"phone\":\"$PHONE\"}" | grep -q code_sent && ok code_sent || bad code_sent
-CODE=$(python -c "print('000000')")
+BADCODE=$(python -c "print('000000')")
 RES=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/?route=token" -H 'Content-Type: application/json' \
-  -d "{\"grant_type\":\"fy_sms\",\"client_id\":\"$CLIENT_ID\",\"client_secret\":\"$CLIENT_SECRET\",\"phone\":\"$PHONE\",\"code\":\"$CODE\"}")
+  -d "{\"grant_type\":\"fy_sms\",\"client_id\":\"$CLIENT_ID\",\"client_secret\":\"$CLIENT_SECRET\",\"phone\":\"$PHONE\",\"code\":\"$BADCODE\"}")
 [ "$RES" = "400" ] && ok "bad code rejected ($RES)" || bad "bad code accepted? ($RES)"
 
 say "sms grant（输入真实验证码后运行：CODE=<码> bash e2e.sh --grant）"

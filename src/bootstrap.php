@@ -7,6 +7,11 @@
 
 declare(strict_types=1);
 
+// 生产环境不回显错误细节（路径/密钥/堆栈只进 php-fpm 日志）
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
+
 function fy_config(): array {
     static $config = null;
     if ($config === null) {

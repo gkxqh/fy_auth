@@ -139,13 +139,14 @@ final class TokenService {
         $row = $st->fetch();
         if ($row === false
             || $row['client_id'] !== $client['client_id']
-            || ($redirect !== '' && $row['redirect_uri'] !== $redirect)) {
+            || $row['redirect_uri'] !== $redirect) {
             fy_json_out(['error' => 'invalid_grant'], 400);
         }
 
         // PKCE：授权码带 challenge 就必须验；公共客户端在 authorize 侧强制要求 challenge
         if (!empty($row['code_challenge'])) {
-            $expected = fy_b64url_encode(fy_sha256($verifier));
+            // S256：BASE64URL(SHA256(verifier))，必须用原始二进制摘要（fy_sha256 返回 hex）
+            $expected = fy_b64url_encode(hash('sha256', $verifier, true));
             if ($verifier === '' || !hash_equals((string)$row['code_challenge'], $expected)) {
                 fy_json_out(['error' => 'invalid_grant', 'error_description' => 'pkce'], 400);
             }
