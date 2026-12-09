@@ -109,7 +109,7 @@ final class Account {
 <body>
 <button type="button" class="ef-theme" id="themeBtn" onclick="toggleTheme()">THEME</button>
 <div class="wrap ef-in">
-  <div class="eyebrow"><b>// FEIYANG</b> ACCOUNT CENTER &nbsp;·&nbsp; NO.ID</div>
+  <div class="eyebrow"><b>// FEIYANG</b> ACCOUNT CENTER &nbsp;·&nbsp; NO.SUB_ID</div>
   <div class="headrow">
     <div class="avatar-wrap">
 AVATAR_HTML
@@ -326,6 +326,7 @@ HTML;
             'EMAIL_STAT'   => $emailBound ? '1' : '0',
                         'MEMBERSINCE'  => htmlspecialchars($memberSince, ENT_QUOTES),
             'MEMBER_DAYS'  => (string)$memberDays,
+            'SUB_ID'       => (string)$identity['id'],
         ];
         $html = strtr($html, $repl);
         echo $html;
