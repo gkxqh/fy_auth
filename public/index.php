@@ -18,6 +18,8 @@ require __DIR__ . '/../src/Authorize.php';
 require __DIR__ . '/../src/QrLogin.php';
 require __DIR__ . '/../src/Verify.php';
 require __DIR__ . '/../src/Manage.php';
+require __DIR__ . '/../src/webauthn/WebAuthn.php';   // lbuchs/WebAuthn v2.x（MIT，__DIR__ 供应商补丁）
+require __DIR__ . '/../src/Passkey.php';
 
 // CORS：资源端点允许跨域读取（App Web 版/积分门户等浏览器端需要）
 header("Access-Control-Allow-Origin: *");
@@ -128,6 +130,24 @@ switch ($route) {
     case 'qr/poll':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
         QrLogin::poll();
+        break;
+
+    // ── 通行密钥（WebAuthn，RP ID=feiyang.ac.cn）──
+    case (str_starts_with($route, 'passkey/')):
+        $pkMethod = [
+            'passkey/register_options' => 'registerOptions',
+            'passkey/login_options'    => 'loginOptions',
+            'passkey/register_verify'  => 'registerVerify',
+            'passkey/login_verify'     => 'loginVerify',
+            'passkey/list'             => 'list',
+            'passkey/delete'           => 'delete',
+        ][$route] ?? null;
+        if ($pkMethod === null) { fy_json_out(['error' => 'not_found'], 404); }
+        if (in_array($route, ['passkey/register_verify', 'passkey/login_verify', 'passkey/delete'], true)
+            && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+            fy_json_out(['error' => 'method'], 405);
+        }
+        Passkey::$pkMethod();
         break;
 
     // ── 管理页 ──

@@ -279,6 +279,10 @@ final class Authorize {
   .main { width: 100%; margin-top: 8px; }
   .pane { display: none; } .pane.on { display: block; }
   .msg { font-size: 13px; margin-top: 12px; min-height: 18px; color: #d64545; }
+  .pk { background: #9c252b; }
+  .pk:hover { background: #b2353c; }
+  .divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: #9aa1a9; font-size: 12px; }
+  .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: #e3e6ea; }
   .foot { margin-top: 18px; font-size: 12px; color: #9aa1a9; text-align: center; }
   @media (prefers-color-scheme: dark) {
     body { background: #121212; }
@@ -288,6 +292,7 @@ final class Authorize {
     .tab { color: #9aa1a9; } .tab.on { background: #2a2d31; color: #e8eaed; }
     input { background: #171717; border-color: #3a3f45; color: #e8eaed; }
     .ghost { background: #223047; color: #7db2f8; }
+    .divider::before, .divider::after { background: #3a3f45; }
   }
 </style>
 </head>
@@ -295,6 +300,8 @@ final class Authorize {
 <div class="card">
   <h1>飞扬账号登录</h1>
   <div class="sub">登录后将继续跳转到申请访问的应用</div>
+  <button type="button" class="main pk" id="pkBtn" onclick="passkeyLogin()">使用通行密钥登录</button>
+  <div class="divider"><span>或使用</span></div>
   <div class="tabs">
     <button type="button" class="tab on" id="tabEmail" onclick="switchTab('email')">邮箱</button>
     <button type="button" class="tab" id="tabPhone" onclick="switchTab('phone')">手机号</button>
@@ -333,6 +340,49 @@ function switchTab(m) {
 async function post(url, data) {
   const r = await fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
   return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+function b64uToBuf(b64) {
+  const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return buf.buffer;
+}
+function bufToB64u(buf) {
+  const b = new Uint8Array(buf); let s = '';
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function passkeyLogin() {
+  if (!window.PublicKeyCredential || !navigator.credentials) {
+    msg('此浏览器不支持通行密钥，请用邮箱或手机号登录'); return;
+  }
+  $('pkBtn').disabled = true; msg('');
+  try {
+    const { body } = await post('?route=passkey/login_options', {});
+    if (!body.success) throw new Error(body.status || 'options');
+    const opts = body.options.publicKey;
+    opts.challenge = b64uToBuf(body.challenge);
+    opts.userVerification = 'required';
+    const cred = await navigator.credentials.get({ publicKey: opts });
+    const r = await post('?route=passkey/login_verify', { credential: {
+      id: cred.id,
+      rawId: bufToB64u(cred.rawId),
+      clientDataJSON: bufToB64u(cred.response.clientDataJSON),
+      authenticatorData: bufToB64u(cred.response.authenticatorData),
+      signature: bufToB64u(cred.response.signature),
+    }});
+    if (r.body.success) { location.reload(); return; }
+    msg({
+      credential_not_found: '通行密钥未注册或已删除：请先用手机号/邮箱登录，到账号中心注册',
+      challenge_invalid: '登录已过期，请重试',
+      cloned_authenticator: '检测到异常凭据，已拒绝'
+    }[r.body.status] || '通行密钥验证失败');
+  } catch (err) {
+    msg(err && err.name === 'NotAllowedError'
+      ? '未找到可用的通行密钥：请先用手机号/邮箱登录，到账号中心注册'
+      : '通行密钥登录失败：' + (err && (err.message || err.name)));
+  }
+  $('pkBtn').disabled = false;
 }
 function countdown(btn) {
   btn.disabled = true; let left = 60;
