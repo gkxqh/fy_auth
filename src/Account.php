@@ -110,7 +110,11 @@ final class Account {
 <div class="wrap ef-in">
   <div class="eyebrow"><b>// FEIYANG</b> ACCOUNT CENTER &nbsp;·&nbsp; NO.ID</div>
   <div class="headrow">
-    <div class="avatar">AVATAR_CHAR</div>
+    <div class="avatar-wrap">
+AVATAR_HTML
+      <button type="button" class="avatar-edit" onclick="document.getElementById('avfile').click()">修改</button>
+      <input type="file" id="avfile" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="uploadAvatar(this)">
+    </div>
     <div class="brand"><span class="brand-cn">NICK</span><span class="brand-en">MEMBER SINCE CREATED</span></div>
     <span class="ef-tag accent" style="align-self:center">ROLE_CN</span>
   </div>
@@ -280,6 +284,15 @@ function toggleTheme(){ var t = document.documentElement.getAttribute('data-them
       const { body } = await P('?route=account/sessions_revoke', {});
       if (body.success) location.href = '/';
     }
+    async function uploadAvatar(input) {
+      if (!input.files || !input.files[0]) return;
+      $('pkm').textContent = '上传中…';
+      const fd = new FormData(); fd.append('file', input.files[0]);
+      const r = await fetch('?route=account/avatar', { method: 'POST', body: fd });
+      const rb = await r.json().catch(() => ({}));
+      if (rb.success) { $('pkm').textContent = '头像已更新'; setTimeout(() => location.reload(), 600); }
+      else $('pkm').textContent = rb.message || '上传失败';
+    }
     async function logoutThis() {
       const { body } = await P('?route=account/logout', {});
       if (body.success) location.href = '/';
@@ -296,8 +309,12 @@ HTML;
                 . ' <button class="ef-btn ghost" onclick="toggleBind()">换绑</button>'
             : '<span style="color:var(--dim)">未绑定</span> '
                 . '<button class="ef-btn ghost" onclick="toggleBind()">绑定邮箱</button>';
+        $avatarUrl = trim((string)($identity['avatar'] ?? '')) !== '' ? Qiniu::avatarLink((string)$identity['avatar']) : '';
+        $avatarHtml = $avatarUrl !== ''
+            ? '<img class="avatar-img" src="' . htmlspecialchars($avatarUrl, ENT_QUOTES) . '" alt="">'
+            : htmlspecialchars($avatarChar, ENT_QUOTES);
         $repl = [
-            'AVATAR_CHAR'  => htmlspecialchars($avatarChar, ENT_QUOTES),
+            'AVATAR_CHAR'  => $avatarHtml,
             'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
             'NICK'         => htmlspecialchars($nick !== '' ? $nick : '飞扬用户', ENT_QUOTES),
             'ROLE_CN'      => htmlspecialchars($roleCn, ENT_QUOTES),
@@ -306,7 +323,8 @@ HTML;
             'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
             'EMAIL_VIEW'   => $emailView,
             'EMAIL_STAT'   => $emailBound ? '1' : '0',
-            'MEMBER_DAYS'  => (string)$memberDays,
+                        'MEMBERSINCE'  => htmlspecialchars($memberSince, ENT_QUOTES),
+'MEMBER_DAYS'  => (string)$memberDays,
         ];
         $html = strtr($html, $repl);
         echo $html;
