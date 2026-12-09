@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS fy_identity (
   campus        VARCHAR(10)  NULL,
   avatar        VARCHAR(255) NULL,
   email         VARCHAR(255) NULL,
-  email_status  VARCHAR(20)  NULL COMMENT '沿用 fy_users.email_status 语义：verified / NULL',
+  email_status  VARCHAR(64)  NULL COMMENT '沿用 fy_users.email_status 语义：verified / NULL',
   status        ENUM('active','disabled') NOT NULL DEFAULT 'active',
   primary_user_id BIGINT UNSIGNED NULL COMMENT '过渡期主业务行：fy_users.id，业务接口仍按它解析',
   created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
