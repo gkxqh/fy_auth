@@ -267,91 +267,52 @@ final class Authorize {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>飞扬账号 · 登录</title>
+<link rel="stylesheet" href="/assets/fy-ui.css">
 <script src="/assets/qrcode.min.js"></script>
-<style>
-  :root { color-scheme: light dark; }
-  * { box-sizing: border-box; margin: 0; }
-  body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-         background: #f7f8fa; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
-  .card { background: #fff; border-radius: 16px; padding: 32px 30px; width: 380px; max-width: 100%;
-          box-shadow: 0 6px 24px rgba(0,0,0,.06); }
-  h1 { font-size: 20px; color: #242632; margin-bottom: 4px; text-align: center; }
-  .sub { font-size: 13px; color: #8a9099; margin-bottom: 18px; text-align: center; }
-  .pk { width: 100%; height: 44px; border: 0; border-radius: 10px; background: #9c252b; color: #fff;
-        font-size: 15px; font-weight: 600; cursor: pointer; }
-  .pk:disabled { opacity: .5; }
-  .divider { display: flex; align-items: center; gap: 10px; margin: 16px 0 12px; color: #9aa1a9; font-size: 12px; }
-  .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: #e3e6ea; }
-  .tabs { display: flex; gap: 6px; margin-bottom: 16px; background: #eef1f5; border-radius: 10px; padding: 4px; }
-  .tab { flex: 1; height: 34px; border: 0; border-radius: 8px; background: transparent; color: #5c6470; font-size: 13px; cursor: pointer; }
-  .tab.on { background: #fff; color: #242632; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .pane { display: none; } .pane.on { display: block; }
-  input { width: 100%; height: 44px; border: 1px solid #d8dde3; border-radius: 10px; padding: 0 12px;
-          font-size: 15px; outline: none; margin-bottom: 12px; }
-  input:focus { border-color: #4187f2; }
-  .row { display: flex; gap: 8px; }
-  .row input { flex: 1; margin-bottom: 12px; }
-  button.act { height: 44px; border: 0; border-radius: 10px; background: #4187f2; color: #fff;
-               font-size: 15px; font-weight: 600; cursor: pointer; }
-  button.act:disabled { opacity: .5; }
-  .ghost { background: #eef4ff; color: #2c6fd6; width: 112px; flex: none; }
-  .main { width: 100%; margin-top: 8px; }
-  .qrbox { display: flex; flex-direction: column; align-items: center; padding: 8px 0 4px; }
-  #qr { width: 180px; height: 180px; padding: 10px; border: 1px solid #e3e6ea; border-radius: 12px; background: #fff; }
-  .qrstate { font-size: 13px; color: #5c6470; margin-top: 10px; min-height: 18px; }
-  .qrhint { font-size: 12px; color: #9aa1a9; margin-top: 4px; text-align: center; }
-  .msg { font-size: 13px; margin-top: 12px; min-height: 18px; color: #d64545; }
-  .foot { margin-top: 18px; font-size: 12px; color: #9aa1a9; text-align: center; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #121212; }
-    .card { background: #1f1f1f; box-shadow: 0 0 0 1px #333; }
-    h1 { color: #e8eaed; } .sub, .qrhint, .foot { color: #9aa1a9; }
-    .tabs { background: #171717; }
-    .tab { color: #9aa1a9; } .tab.on { background: #2a2d31; color: #e8eaed; }
-    input { background: #171717; border-color: #3a3f45; color: #e8eaed; }
-    .ghost { background: #223047; color: #7db2f8; }
-    .divider::before, .divider::after { background: #3a3f45; }
-    #qr { border-color: #3a3f45; }
-  }
-</style>
 </head>
 <body>
-<div class="card">
-  <h1>飞扬账号</h1>
+<div class="wrap ef-in">
+  <div class="eyebrow"><b>// FEIYANG</b> UNIFIED ACCOUNT &nbsp;·&nbsp; 2026</div>
+  <div class="brand"><span class="brand-en">SIGN IN</span><span class="brand-cn">登录飞扬账号</span></div>
   <div class="sub">一个账号，登录飞扬全部服务</div>
-  <button type="button" class="pk" id="pkBtn" onclick="passkeyLogin()">使用通行密钥登录</button>
-  <div class="divider"><span>或使用以下方式</span></div>
+
+  <button type="button" class="ef-btn block pkbig" id="pkBtn" onclick="passkeyLogin()">使用通行密钥登录</button>
+
+  <div class="divider"><span>OR / 或使用</span></div>
+
   <div class="tabs">
     <button type="button" class="tab" id="tabQr" onclick="switchTab('qr')">扫码</button>
     <button type="button" class="tab on" id="tabEmail" onclick="switchTab('email')">邮箱</button>
     <button type="button" class="tab" id="tabPhone" onclick="switchTab('phone')">手机号</button>
   </div>
+
   <form id="f" onsubmit="return submitLogin(event)">
     <div class="pane" id="paneQr">
-      <div class="qrbox">
-        <div id="qr">二维码加载中</div>
+      <div class="qrwrap">
+        <div class="ef-qrframe"><i></i><i></i><i></i><i></i><div id="qr">…</div></div>
         <div class="qrstate" id="qrstate">正在生成二维码…</div>
-        <div class="qrhint">用已登录「云上飞扬」App 的扫一扫，确认后本页自动登录</div>
+        <div class="qrhint">用已登录「云上飞扬」App 扫一扫 · 确认后本页自动登录</div>
       </div>
     </div>
     <div class="pane on" id="paneEmail">
-      <input id="email" type="email" maxlength="254" placeholder="已绑定的邮箱" autocomplete="email">
+      <input class="ef-input" id="email" type="email" maxlength="254" placeholder="已绑定的邮箱" autocomplete="email">
       <div class="row">
-        <input id="ecode" type="text" maxlength="6" placeholder="邮箱验证码" inputmode="numeric">
-        <button type="button" class="ghost" id="esendBtn" onclick="sendEmailCode()">发送验证码</button>
+        <input class="ef-input" id="ecode" type="text" maxlength="6" placeholder="邮箱验证码" inputmode="numeric">
+        <button type="button" class="ef-btn ghost" id="esendBtn" onclick="sendEmailCode()">发送验证码</button>
       </div>
     </div>
     <div class="pane" id="panePhone">
-      <input id="phone" type="tel" maxlength="11" placeholder="手机号（未注册将自动创建账号）" autocomplete="tel" inputmode="numeric">
+      <input class="ef-input" id="phone" type="tel" maxlength="11" placeholder="手机号 · 未注册将自动创建账号" autocomplete="tel" inputmode="numeric">
       <div class="row">
-        <input id="code" type="text" maxlength="6" placeholder="短信验证码" inputmode="numeric">
-        <button type="button" class="ghost" id="sendBtn" onclick="sendCode()">发送验证码</button>
+        <input class="ef-input" id="code" type="text" maxlength="6" placeholder="短信验证码" inputmode="numeric">
+        <button type="button" class="ef-btn ghost" id="sendBtn" onclick="sendCode()">发送验证码</button>
       </div>
     </div>
-    <button type="submit" class="main act" id="loginBtn" style="display:none">登录</button>
-    <div class="msg" id="msg"></div>
+    <button type="submit" class="ef-btn block" id="loginBtn" style="display:none">登录</button>
+    <div class="ef-msg" id="msg"></div>
   </form>
-  <div class="foot">四川大学飞扬俱乐部 · 统一身份认证</div>
+
+  <div class="foot ef-eyebrow"><b>// SCU</b> FEIYANG CLUB · 统一身份认证</div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -502,6 +463,10 @@ async function submitLogin(e) {
 </body>
 </html>
 HTML;
+        $html = str_replace('POST_LOGIN_JSON', json_encode($postLogin ?? null), $html);
+        echo $html;
+        exit;
+    }
         $html = str_replace('POST_LOGIN_JSON', json_encode($postLogin ?? null), $html);
         echo $html;
     }

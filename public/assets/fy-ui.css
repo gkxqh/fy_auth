@@ -1,0 +1,184 @@
+/* fy-ui.css — 飞扬统一身份认证界面套件
+   风格：终末地工业风（配色取自 foc.feiyang.ac.cn 落地页）
+   法则：单强调色只做填充（黄=此处/可点/醒目）；切角=可点击；宽拉丁+粗中文；
+        真实数字做装饰；1px 细线分区（无阴影/发光/渐变卡片）；动效短促机械 */
+
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('/assets/fonts/chakra-petch-400.woff2') format('woff2');
+  font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('/assets/fonts/chakra-petch-600.woff2') format('woff2');
+  font-weight: 600; font-display: swap;
+}
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('/assets/fonts/chakra-petch-700.woff2') format('woff2');
+  font-weight: 700; font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/assets/fonts/ibm-plex-mono-400.woff2') format('woff2');
+  font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/assets/fonts/ibm-plex-mono-500.woff2') format('woff2');
+  font-weight: 500; font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/assets/fonts/ibm-plex-mono-600.woff2') format('woff2');
+  font-weight: 600; font-display: swap;
+}
+
+:root {
+  --bg: #0d0d0f;
+  --panel: #17181c;
+  --panel-2: #1c1e23;
+  --ink: #17181c;
+  --line: #2a2c33;
+  --dim: #7b7b84;
+  --gray: #9b9ba2;
+  --white: #f2f1ec;
+  --paper: #e9e6dc;
+  --yel: #ffd800;
+  --red: #ff5340;
+  --cut: 9px;
+  --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  --disp: 'Chakra Petch', system-ui, sans-serif;
+  --sans: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --motion: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); }
+body {
+  font-family: var(--sans);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 39px, rgba(242,241,236,.022) 39px 40px),
+    repeating-linear-gradient(90deg, transparent 0 39px, rgba(242,241,236,.022) 39px 40px),
+    var(--bg);
+  color: var(--white);
+  min-height: 100vh;
+}
+::selection { background: var(--yel); color: var(--ink); }
+
+/* ── 宽拉丁眉标：// LABEL ── */
+.ef-eyebrow {
+  font-family: var(--disp);
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .18em; text-transform: uppercase;
+  color: var(--dim);
+}
+.ef-eyebrow b { color: var(--yel); font-weight: 600; }
+
+/* ── 切角 = 可点击 ── */
+.ef-btn {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 0 22px;
+  border: 0; cursor: pointer;
+  font-family: var(--disp); font-size: 14px; font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--ink); background: var(--yel);
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  transition: background 120ms linear, color 120ms linear;
+}
+.ef-btn:hover { background: #ffe84d; }
+.ef-btn:active { background: var(--white); }
+.ef-btn:disabled { opacity: .4; cursor: default; }
+.ef-btn.ghost {
+  background: transparent; color: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ef-btn.ghost:hover { color: var(--yel); box-shadow: inset 0 0 0 1px var(--dim); }
+.ef-btn.danger { background: transparent; color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+.ef-btn.danger:hover { background: var(--red); color: var(--ink); }
+.ef-btn.block { width: 100%; }
+
+/* ── 输入 ── */
+.ef-input {
+  width: 100%; height: 44px; padding: 0 12px;
+  background: var(--panel); color: var(--paper);
+  border: 1px solid var(--line); border-radius: 0;
+  font-family: var(--sans); font-size: 15px; outline: none;
+}
+.ef-input:focus { border-color: var(--yel); }
+.ef-input::placeholder { color: #56575e; }
+
+/* ── 细线分区（无卡片阴影）── */
+.ef-sec { border-top: 1px solid var(--line); padding: 18px 0; }
+.ef-sec:first-child { border-top: 0; }
+.ef-sec-title {
+  display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px;
+}
+.ef-sec-title .en {
+  font-family: var(--disp); font-size: 12px; font-weight: 600;
+  letter-spacing: .18em; text-transform: uppercase; color: var(--dim);
+}
+.ef-sec-title .cn { font-size: 15px; font-weight: 700; color: var(--white); }
+
+/* ── 键值行 ── */
+.ef-kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+         padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ef-kv:last-child { border-bottom: 0; }
+.ef-kv .k { color: var(--dim); flex: none; }
+.ef-kv .v { color: var(--paper); text-align: right; word-break: break-all; }
+
+/* ── 编号行（01/02/…，真实序号）── */
+.ef-row { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: center; }
+.ef-row .no {
+  font-family: var(--mono); font-size: 13px; color: var(--dim); flex: none; min-width: 24px;
+}
+.ef-row .body { flex: 1; min-width: 0; }
+.ef-row .body b { font-size: 14px; color: var(--white); display: block; }
+.ef-row .body small { font-size: 12px; color: var(--dim); }
+
+/* ── 状态徽标 ── */
+.ef-tag {
+  display: inline-block; font-family: var(--mono); font-size: 11px;
+  background: var(--panel); color: var(--gray);
+  padding: 2px 10px; margin-left: 8px; vertical-align: 2px;
+}
+.ef-tag.accent { background: var(--yel); color: var(--ink); font-weight: 600; }
+
+/* ── 消息行 ── */
+.ef-msg { font-size: 13px; min-height: 18px; margin-top: 10px; color: var(--red); }
+.ef-msg.ok { color: var(--yel); }
+
+/* ── 二维码框（四角括号）── */
+.ef-qrframe { position: relative; width: 200px; height: 200px; margin: 4px auto 0; padding: 14px; background: #fff; }
+.ef-qrframe i { position: absolute; width: 18px; height: 18px; border: 2px solid var(--yel); }
+.ef-qrframe i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+.ef-qrframe i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+.ef-qrframe i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+.ef-qrframe i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+#qr, .ef-qrframe img { width: 100%; height: 100%; }
+
+/* ── 机械动效：短、硬、无回弹；prefers-reduced-motion 关停 ── */
+@keyframes ef-come {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ef-drive {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 -4% 0 0); }
+}
+.ef-in > * { animation: ef-come 160ms var(--motion) both; }
+.ef-in > *:nth-child(2) { animation-delay: 60ms; }
+.ef-in > *:nth-child(3) { animation-delay: 120ms; }
+.ef-in > *:nth-child(4) { animation-delay: 180ms; }
+.ef-in > *:nth-child(5) { animation-delay: 240ms; }
+.ef-drive { animation: ef-drive 260ms var(--motion) both; }
+@media (prefers-reduced-motion: reduce) {
+  .ef-in > *, .ef-drive { animation: none; }
+}
+
+/* ── 大数字（真实统计）── */
+.ef-stats { display: flex; gap: 34px; margin: 14px 0 6px; flex-wrap: wrap; }
+.ef-stat .num { font-family: var(--mono); font-size: 30px; font-weight: 600; color: var(--white); font-variant-numeric: tabular-nums; }
+.ef-stat .num em { font-style: normal; color: var(--yel); }
+.ef-stat .lab { font-family: var(--disp); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); margin-top: 2px; }

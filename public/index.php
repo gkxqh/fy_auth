@@ -159,10 +159,12 @@ switch ($route) {
         Account::entry($route === '');
         break;
 
+    case 'account/logout':
     case 'account/profile':
     case 'account/sessions_revoke':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
-        $route === 'account/profile' ? Account::updateProfile() : Account::sessionsRevoke();
+        $map = ['account/profile' => 'updateProfile', 'account/sessions_revoke' => 'sessionsRevoke', 'account/logout' => 'logout'];
+        Account::{$map[$route]}();
         break;
 
     // ── 扫码登录（Web 登录页会话落点；App 仍走 token 端点 fy_qr grant）──
