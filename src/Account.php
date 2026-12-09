@@ -160,7 +160,7 @@ function themeLabel(){ \$('themeBtn').textContent = (document.documentElement.ge
 function toggleTheme(){ var t = document.documentElement.getAttribute('data-theme')==='light'?'dark':'light'; document.documentElement.setAttribute('data-theme',t); try{localStorage.setItem('fy-theme',t)}catch(e){} themeLabel(); }
 
     const P = (url, data) => fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data || {}) })
-      .then(r => r.json().catch(() => ({})));
+      .then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) }));
     function b64uToBuf(b64) {
       const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
       const buf = new Uint8Array(bin.length);
