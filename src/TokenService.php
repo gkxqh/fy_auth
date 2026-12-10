@@ -134,10 +134,11 @@ final class TokenService {
 
         $pdo = fy_db();
 
-        // refresh token → 家族吊销
+        // refresh token → 家族吊销（须未过期：过期 refresh 本就换不出令牌，
+        // 若允许它吊销活会话，等于给了跨设备 DoS 面——评审 P2-1）
         $st = $pdo->prepare(
             "SELECT identity_id FROM fy_oauth_refresh_tokens
-             WHERE token_hash = ? AND client_id = ? LIMIT 1");
+             WHERE token_hash = ? AND client_id = ? AND expires_at > NOW() LIMIT 1");
         $st->execute([fy_sha256($token), $client['client_id']]);
         $row = $st->fetch();
         if ($row !== false) {

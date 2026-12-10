@@ -76,7 +76,7 @@ switch ($route) {
             'scopes_supported' => ['openid', 'profile', 'fy_role'],
             'subject_types_supported' => ['public'],
             'id_token_signing_alg_values_supported' => ['RS256'],
-            'token_endpoint_auth_methods_supported' => ['client_secret_post', 'client_secret_basic'],
+            'token_endpoint_auth_methods_supported' => ['client_secret_post', 'client_secret_basic', 'none'],
             'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'nickname', 'campus', 'email',
                 'fy_role', 'fy_department', 'fy_dept_head'],
         ]);

@@ -148,6 +148,8 @@ $jar = '/tmp/fyauth_smoke_cookies.txt';
 $seed->execute([$phone, hash('sha256', $code)]);
 $v = http('sms/verify', ['phone' => $phone, 'code' => $code], '', $jar);
 check($v['status'] === 200 && ($v['body']['success'] ?? false) === true, 'sms/verify session', (string)$v['raw']);
+// 测试身份无邮箱，authorize 会被邮箱强绑闸门拦下（93534a8）——smoke 直接置跳过位
+$pdo->prepare('UPDATE fy_oidc_sessions SET email_skipped = 1 WHERE identity_id = ?')->execute([$id]);
 
 $url = authorizeUrl([
     'client_id' => 'focapp', 'response_type' => 'code', 'redirect_uri' => $redirect,
@@ -205,6 +207,8 @@ $challengeN = rtrim(strtr(base64_encode(hash('sha256', $verifierN, true)), '+/',
 $seed->execute([$phone, hash('sha256', $code)]);
 $vN = http('sms/verify', ['phone' => $phone, 'code' => $code], '', $jar);
 check($vN['status'] === 200 && ($vN['body']['success'] ?? false) === true, 'sms/verify session (native)', (string)$vN['raw']);
+// 同上：新会话 email_skipped 归零，先置跳过位否则 authorize 拿不到 code
+$pdo->prepare('UPDATE fy_oidc_sessions SET email_skipped = 1 WHERE identity_id = ?')->execute([$id]);
 
 [$stN, $locN] = authorizeGet(authorizeUrl([
     'client_id' => 'focapp_native', 'response_type' => 'code', 'redirect_uri' => $natRedirect,
