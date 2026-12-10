@@ -326,7 +326,7 @@ body.center-screen .wrap { width: calc(100% - 48px); max-width: 460px; padding: 
 .headrow .brand { margin-bottom: 0; }
 
 /* 头像：固定尺寸、裁切填充，修改按钮作为右下角浮层 */
-.avatar-wrap { position: relative; width: calc(96px * var(--ui-scale)); height: calc(96px * var(--ui-scale));
+.avatar-wrap { position: relative; width: calc(68px * var(--ui-scale)); height: calc(68px * var(--ui-scale));
                flex: none; cursor: pointer; }
 .avatar { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
           overflow: hidden; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
@@ -421,7 +421,7 @@ select.ef-input { appearance: none; background-image: linear-gradient(45deg, tra
 }
 
 /* ── 头像点击更换 ── */
-.avatar-click { cursor: pointer; }
+.avatar-click { cursor: pointer; width: calc(68px * var(--ui-scale)); height: calc(68px * var(--ui-scale)); overflow: hidden; }
 .avatar-click:hover .avatar-img, .avatar-click:hover .avatar-char { filter: brightness(1.15); }
 .avatar-hint { font-size: 12px; color: var(--dim); margin-top: 8px; text-align: center; }
 
