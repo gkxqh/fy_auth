@@ -48,6 +48,28 @@ final class Account {
     }
 
     /**
+     * 志愿积分门户摘要：账号中心渲染时经 OPERATOR_KEY 通道实时查询。
+     * 任何失败（未配置/超时/非 200/非 JSON）返回 null，页面静默降级为无门户数据。
+     */
+    private static function fetchPortalSummary(int $identityId): ?array {
+        $cfg = fy_config()['portal_summary'] ?? null;
+        if (!is_array($cfg) || empty($cfg['url']) || empty($cfg['key'])) { return null; }
+        $ch = curl_init((string)$cfg['url'] . '?sub=' . urlencode((string)$identityId));
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 2.5,
+            CURLOPT_CONNECTTIMEOUT => 1,
+            CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . (string)$cfg['key']],
+        ]);
+        $body = curl_exec($ch);
+        $http = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        if ($http !== 200 || !is_string($body)) { return null; }
+        $data = json_decode($body, true);
+        return is_array($data) ? $data : null;
+    }
+
+    /**
      * 学号写入公共逻辑（账号中心会话 / 门户 Bearer 双通道共用）。
      * 返回 [success, status, message] 或 null=成功；空串 = 清除学号。
      * $allowOverwrite=false（本人会话通道）：学号已登记时锁定——不可改、不可清空，
@@ -274,6 +296,7 @@ final class Account {
     <div class="ef-stat"><div class="num" id="statPk">0</div><div class="lab">PASSKEYS · 通行密钥</div></div>
     <div class="ef-stat"><div class="num"><em>EMAIL_STAT</em></div><div class="lab">EMAIL · 绑定邮箱</div></div>
     <div class="ef-stat"><div class="num">MEMBER_DAYS</div><div class="lab">DAYS · 加入天数</div></div>
+PORTAL_STAT_HTML
   </div>
 
       <div class="ac">
@@ -353,7 +376,7 @@ TECH_CARD_HTML
     <div class="ef-sec-title"><span class="en">// SERVICES</span><span class="cn">我的服务</span></div>
     <div class="ef-row"><span class="no">01</span><span class="body"><b>云上飞扬</b><small>报修 · 活动 · 网页版</small></span><a class="ef-btn ghost" href="https://app.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
     <div class="ef-row"><span class="no">02</span><span class="body"><b>飞扬大修</b><small>线下集中维修活动</small></span><a class="ef-btn ghost" href="https://focapp.feiyang.ac.cn/public/newrepair/" target="_blank" rel="noopener">前往</a></div>
-    <div class="ef-row"><span class="no">03</span><span class="body"><b>志愿积分门户</b><small>志愿时长申请与审批</small></span><a class="ef-btn ghost" href="https://app.feiyang.ac.cn/approval/" target="_blank" rel="noopener">前往</a></div>
+    <div class="ef-row"><span class="no">03</span><span class="body"><b>志愿积分门户</b><small>PORTAL_ROW_SUB</small></span><a class="ef-btn ghost" href="https://app.feiyang.ac.cn/approval/" target="_blank" rel="noopener">前往</a></div>
     <div class="ef-row"><span class="no">04</span><span class="body"><b>飞扬论坛</b><small>问答社区</small></span><a class="ef-btn ghost" href="https://forum.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
     <div class="ef-row"><span class="no">05</span><span class="body"><b>飞扬 Wiki</b><small>维修知识库</small></span><a class="ef-btn ghost" href="https://wiki.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
     <div class="ef-row"><span class="no">06</span><span class="body"><b>飞扬云盘</b><small>文件存储</small></span><a class="ef-btn ghost" href="https://pan.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
@@ -641,6 +664,22 @@ TECH;
             ? '<div class="field static"><span>学号</span><b>' . $studentNoAttr . '</b></div>'
             : '<label class="field"><span>学号</span><input class="ef-input" id="studentNo" maxlength="13" inputmode="numeric" placeholder="13 位数字（选填）">'
               . '<small class="field-hint">首次可自行填写，保存后锁定（门户认领也会自动登记）</small></label>';
+        // 门户摘要（实时查、失败静默）：统计行第 4 格 + 服务 03 行副标题
+        $portal = self::fetchPortalSummary((int)$identity['id']);
+        $portalRowSub = '志愿时长申请与审批';
+        $portalStatHtml = '';
+        if (is_array($portal)) {
+            if (!empty($portal['bound'])) {
+                $ptsRaw = (float)($portal['points'] ?? 0);
+                $pts = rtrim(rtrim(number_format($ptsRaw, 2, '.', ''), '0'), '.');
+                if ($pts === '') { $pts = '0'; }
+                $since = htmlspecialchars(mb_substr((string)($portal['bound_at'] ?? ''), 0, 10), ENT_QUOTES);
+                $portalRowSub = '已绑定 · 积分 ' . $pts . ($since !== '' ? ' · ' . $since . ' 起' : '');
+                $portalStatHtml = '<div class="ef-stat"><div class="num">' . htmlspecialchars($pts, ENT_QUOTES) . '</div><div class="lab">POINTS · 志愿积分</div></div>';
+            } else {
+                $portalRowSub = '绑定飞扬账号后免密直达';
+            }
+        }
         $repl = [
             'AVATAR_HTML'  => $avatarHtml,
             'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
@@ -650,6 +689,8 @@ TECH;
             'CAMPUS_OPTIONS' => $campusOptions,
             'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
             'SN_FIELD_HTML' => $studentNoField,
+            'PORTAL_STAT_HTML' => $portalStatHtml,
+            'PORTAL_ROW_SUB' => htmlspecialchars($portalRowSub, ENT_QUOTES),
             'SN_LOCKED'    => $studentNoLocked ? 'true' : 'false',
             'SN_INITIAL'   => $studentNoAttr,
             'EMAIL_PLAIN'  => htmlspecialchars($email !== '' ? $email : '未绑定', ENT_QUOTES),
