@@ -71,7 +71,7 @@ return [
     'student_no_clients' => ['approval'],
 
     // 志愿积分门户摘要（账号中心「我的服务」与积分统计格实时展示；留空则静默降级为不显示）
-    // url 为门户 OPERATOR_KEY 区 API；key 即门户 approval.env 里的 OPERATOR_KEY
+    // url 为门户 OPERATOR_KEY 区 API（不能带查询串，sub 由代码追加）；key 即门户 approval.env 里的 OPERATOR_KEY
     'portal_summary' => [
         'url' => 'https://app.feiyang.ac.cn/approval/api/fy/summary',
         'key' => 'REPLACE_ME_PORTAL_OPERATOR_KEY',

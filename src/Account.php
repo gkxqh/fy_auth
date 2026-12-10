@@ -49,24 +49,35 @@ final class Account {
 
     /**
      * 志愿积分门户摘要：账号中心渲染时经 OPERATOR_KEY 通道实时查询。
+     * 60 秒本地缓存（成功与失败都缓存）：门户宕机时不拖累页面与 php-fpm worker。
      * 任何失败（未配置/超时/非 200/非 JSON）返回 null，页面静默降级为无门户数据。
      */
+    private static ?array $portalCache = null;   // [expires_ts, identityId, data|null]
+
     private static function fetchPortalSummary(int $identityId): ?array {
+        $now = time();
+        $c = self::$portalCache;
+        if ($c !== null && $c[0] > $now && $c[1] === $identityId) { return $c[2]; }
         $cfg = fy_config()['portal_summary'] ?? null;
-        if (!is_array($cfg) || empty($cfg['url']) || empty($cfg['key'])) { return null; }
-        $ch = curl_init((string)$cfg['url'] . '?sub=' . urlencode((string)$identityId));
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 2.5,
-            CURLOPT_CONNECTTIMEOUT => 1,
-            CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . (string)$cfg['key']],
-        ]);
-        $body = curl_exec($ch);
-        $http = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
-        if ($http !== 200 || !is_string($body)) { return null; }
-        $data = json_decode($body, true);
-        return is_array($data) ? $data : null;
+        $data = null;
+        if (is_array($cfg) && !empty($cfg['url']) && !empty($cfg['key']) && strpos((string)$cfg['url'], '?') === false) {
+            $ch = curl_init((string)$cfg['url'] . '?sub=' . urlencode((string)$identityId));
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => 2.5,
+                CURLOPT_CONNECTTIMEOUT => 1,
+                CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . (string)$cfg['key']],
+            ]);
+            $body = curl_exec($ch);
+            $http = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            curl_close($ch);
+            if ($http === 200 && is_string($body)) {
+                $decoded = json_decode($body, true);
+                if (is_array($decoded)) { $data = $decoded; }
+            }
+        }
+        self::$portalCache = [$now + 60, $identityId, $data];
+        return $data;
     }
 
     /**
@@ -672,7 +683,7 @@ TECH;
             if (!empty($portal['bound'])) {
                 $ptsRaw = (float)($portal['points'] ?? 0);
                 $pts = rtrim(rtrim(number_format($ptsRaw, 2, '.', ''), '0'), '.');
-                if ($pts === '') { $pts = '0'; }
+                if ($pts === '' || $pts === '-0') { $pts = '0'; }
                 $since = htmlspecialchars(mb_substr((string)($portal['bound_at'] ?? ''), 0, 10), ENT_QUOTES);
                 $portalRowSub = '已绑定 · 积分 ' . $pts . ($since !== '' ? ' · ' . $since . ' 起' : '');
                 $portalStatHtml = '<div class="ef-stat"><div class="num">' . htmlspecialchars($pts, ENT_QUOTES) . '</div><div class="lab">POINTS · 志愿积分</div></div>';
