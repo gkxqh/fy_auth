@@ -225,7 +225,7 @@ final class Account {
 <script src="/assets/qrcode.min.js"></script>
 </head>
 <body>
-<button type="button" class="ef-theme" id="themeBtn" onclick="toggleTheme()">THEME</button>
+<button type="button" class="ef-theme" id="themeBtn" aria-label="切换深浅主题" title="切换深浅主题">THEME</button>
 <div class="wrap ef-in">
   <div class="eyebrow"><b>// FEIYANG</b> ACCOUNT CENTER &nbsp;·&nbsp; NO.SUB_ID</div>
   <div class="headrow">
@@ -329,8 +329,40 @@ TECH_CARD_HTML
 </div>
     <script>
     const \$ = id => document.getElementById(id);
-function themeLabel(){ \$('themeBtn').textContent = (document.documentElement.getAttribute('data-theme')==='light')?'DARK':'LIGHT'; }
-function toggleTheme(){ var t = document.documentElement.getAttribute('data-theme')==='light'?'dark':'light'; document.documentElement.setAttribute('data-theme',t); try{localStorage.setItem('fy-theme',t)}catch(e){} themeLabel(); }
+/* 深浅主题：默认跟随系统；切换时从按钮位置扩散圆形揭开新主题（View Transitions） */
+(function () {
+  var html = document.documentElement;
+  var btn = document.getElementById('themeBtn');
+  if (!btn) return;
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var MECH = 'cubic-bezier(0.7, 0, 0.2, 1)';
+  var seq = 0;
+  function label() { btn.textContent = html.getAttribute('data-theme') === 'light' ? 'DARK' : 'LIGHT'; }
+  function flip() {
+    var next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    html.setAttribute('data-theme', next);
+    try { localStorage.setItem('fy-theme', next); } catch (e) {}
+    label();
+  }
+  btn.addEventListener('click', function (e) {
+    if (still.matches || !document.startViewTransition) return flip();
+    var box = btn.getBoundingClientRect();
+    var x = e.clientX || box.left + box.width / 2;
+    var y = e.clientY || box.top + box.height / 2;
+    var r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    var mine = ++seq;
+    html.classList.add('ef-theming');
+    var t = document.startViewTransition(flip);
+    t.ready.then(function () {
+      html.animate(
+        { clipPath: ['circle(0px at ' + x + 'px ' + y + 'px)', 'circle(' + r + 'px at ' + x + 'px ' + y + 'px)'] },
+        { duration: Math.max(240, Math.min(600, r / 3)), easing: MECH, pseudoElement: '::view-transition-new(root)' }
+      );
+    }).catch(function () {});
+    t.finished.finally(function () { if (mine === seq) html.classList.remove('ef-theming'); });
+  });
+  label();
+})();
 function switchCat(cat) {
       document.querySelectorAll('.ac-item').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
       document.querySelectorAll('.ac-panel').forEach(pp => pp.classList.toggle('on', pp.id === 'panel-' + cat));

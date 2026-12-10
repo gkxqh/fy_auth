@@ -128,15 +128,12 @@ final class TokenService {
         if ($code === '') { fy_json_out(['error' => 'invalid_request'], 400); }
 
         $pdo = fy_db();
-        // 原子消费：used_at 仅允许置一次
+        $codeHash = fy_sha256($code);
+        // 先只读校验、后原子消费：顺序反过来会让任何拿到 code 的人都能把它烧掉（校验失败也消耗）
         $st = $pdo->prepare(
-            "UPDATE fy_oauth_auth_codes SET used_at = NOW()
-             WHERE code_hash = ? AND used_at IS NULL AND expires_at > NOW()");
-        $st->execute([fy_sha256($code)]);
-        if ($st->rowCount() !== 1) { fy_json_out(['error' => 'invalid_grant', 'error_description' => 'code expired or replayed'], 400); }
-
-        $st = $pdo->prepare("SELECT * FROM fy_oauth_auth_codes WHERE code_hash = ?");
-        $st->execute([fy_sha256($code)]);
+            "SELECT * FROM fy_oauth_auth_codes
+             WHERE code_hash = ? AND used_at IS NULL AND expires_at > NOW() LIMIT 1");
+        $st->execute([$codeHash]);
         $row = $st->fetch();
         if ($row === false
             || $row['client_id'] !== $client['client_id']
@@ -152,6 +149,13 @@ final class TokenService {
                 fy_json_out(['error' => 'invalid_grant', 'error_description' => 'pkce'], 400);
             }
         }
+
+        // 原子消费：并发下只有一个请求能把 used_at 从 NULL 改成功
+        $st = $pdo->prepare(
+            "UPDATE fy_oauth_auth_codes SET used_at = NOW()
+             WHERE code_hash = ? AND used_at IS NULL AND expires_at > NOW()");
+        $st->execute([$codeHash]);
+        if ($st->rowCount() !== 1) { fy_json_out(['error' => 'invalid_grant', 'error_description' => 'code expired or replayed'], 400); }
 
         $identity = Identity::findActive((int)$row['identity_id']);
         if ($identity === null) { fy_json_out(['error' => 'invalid_grant'], 400); }
