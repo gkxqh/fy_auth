@@ -98,7 +98,12 @@ return [
         'focapp_native' => [
             'name' => '云上飞扬 App（系统浏览器统一登录，P3）',
             'confidential' => false,
-            'redirect_uris' => "fyappauth://callback",
+            // 移动端深链 + Web 各部署域名的 /auth.html helper（随 build/web 发布）；
+            // Web 侧回调地址由应用按 Uri.base.origin 动态生成，新部署域名需在此追登记
+            'redirect_uris' => "fyappauth://callback\n"
+                . "https://app.feiyang.ac.cn/auth.html\n"
+                . "https://beta.feiyang.ac.cn/auth.html\n"
+                . "http://127.0.0.1:8091/auth.html",
         ],
     ],
 ];

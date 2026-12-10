@@ -88,12 +88,18 @@ switch ($route) {
 
     case 'token':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'invalid_request'], 405); }
-        TokenService::handleToken(fy_json_body());
+        // OAuth 令牌端点同时接受 JSON 与 form 编码（RFC 6749 标准）：浏览器端以
+        // x-www-form-urlencoded 发简单请求可免 CORS 预检（nginx 对 OPTIONS 返回 405）
+        $body = fy_json_body();
+        if ($body === []) { $body = $_POST; }
+        TokenService::handleToken($body);
         break;
 
     case 'revoke':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'invalid_request'], 405); }
-        TokenService::handleRevoke(fy_json_body());
+        $body = fy_json_body();
+        if ($body === []) { $body = $_POST; }
+        TokenService::handleRevoke($body);
         break;
 
     case 'userinfo':
