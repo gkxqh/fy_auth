@@ -586,6 +586,9 @@ HTML;
   </div>
 TECH;
         }
+        // 学号必须先于 $repl 取值——曾把定义放在 $repl 之后，容器 log_errors=Off
+        // 无 warning，STUDENT_NO_ATTR 恒为空串，页面永远显示「未填写」
+        $studentNoAttr = htmlspecialchars((string)($identity['student_no'] ?? ''), ENT_QUOTES);
         $repl = [
             'AVATAR_HTML'  => $avatarHtml,
             'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
@@ -604,7 +607,6 @@ TECH;
             'MEMBER_DAYS'  => (string)$memberDays,
             'SUB_ID'       => (string)$identity['id'],
         ];
-        $studentNoAttr = htmlspecialchars((string)($identity['student_no'] ?? ''), ENT_QUOTES);
         $html = strtr($html, $repl);
         echo $html;
         exit;
