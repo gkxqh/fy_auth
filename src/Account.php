@@ -603,7 +603,6 @@ TECH;
             'EMAIL_STAT'   => $emailBound ? '1' : '0',
             'TECH_CARD_HTML' => $techCardHtml,
             'TECH_SETTINGS_JSON' => $isTech ? 'true' : 'false',
-                        'MEMBERSINCE'  => htmlspecialchars($memberSince, ENT_QUOTES),
             'MEMBER_DAYS'  => (string)$memberDays,
             'SUB_ID'       => (string)$identity['id'],
         ];
