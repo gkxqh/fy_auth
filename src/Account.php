@@ -296,9 +296,8 @@ AVATAR_HTML
         <div class="crop-overlay" id="cropOverlay" style="display:none">
           <div class="crop-card">
             <div class="crop-title"><span class="en">// CROP</span><span class="cn">裁剪头像（1:1）</span></div>
-            <div class="crop-stage"><img id="cropImg" alt=""></div>
-            <div class="crop-zoom"><span class="crop-zoom-label">缩放</span><input type="range" id="cropZoom" min="0.5" max="3" step="0.01" value="1"></div>
-            <div class="crop-actions">
+        <div class="crop-stage"><img id="cropImg" alt=""></div>
+        <div class="crop-actions">
               <button type="button" class="ef-btn ghost" onclick="closeCrop()">取消</button>
               <button type="button" class="ef-btn" onclick="doCropUpload()">裁剪并上传</button>
             </div>
