@@ -220,7 +220,7 @@ body {
 
 /* ── 登录页垂直居中 ── */
 body.center-screen { display: flex; align-items: center; justify-content: center; }
-body.center-screen .wrap { width: calc(100% - 48px); max-width: 460px; }
+body.center-screen .wrap { width: 100%; max-width: 460px; }
 
 /* ── 遗留类名兼容层（页面 HTML 所用布局/行为类） ── */
 .wrap { max-width: 1040px; margin: 0 auto; }
@@ -308,7 +308,7 @@ button.danger:hover { background: var(--red); color: var(--on-accent); }
 
 .wrap { width: min(calc(100% - var(--page-pad) * 2), var(--content-max)); max-width: none;
         padding: calc(26px * var(--ui-scale)) 0 calc(56px * var(--ui-scale)); }
-body.center-screen .wrap { width: calc(100% - 48px); max-width: 460px; padding: 0; }
+body.center-screen .wrap { width: 100%; max-width: 460px; padding: 0; }
 
 .ef-eyebrow, .ef-sec-title .en, .ac-item .en, .ef-tag { font-size: var(--fs-xs); }
 .ef-btn, .ef-input, .ef-kv, .ef-row .body b, .ac-item, .ef-sec-title .cn { font-size: var(--fs-md); }
@@ -326,7 +326,7 @@ body.center-screen .wrap { width: calc(100% - 48px); max-width: 460px; padding: 
 .headrow .brand { margin-bottom: 0; }
 
 /* 头像：固定尺寸、裁切填充，修改按钮作为右下角浮层 */
-.avatar-wrap { position: relative; width: calc(68px * var(--ui-scale)); height: calc(68px * var(--ui-scale));
+.avatar-wrap { position: relative; width: calc(96px * var(--ui-scale)); height: calc(96px * var(--ui-scale));
                flex: none; cursor: pointer; }
 .avatar { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
           overflow: hidden; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
@@ -419,23 +419,3 @@ select.ef-input { appearance: none; background-image: linear-gradient(45deg, tra
   .device-actions { display: grid; grid-template-columns: 1fr; }
   .device-actions .ef-btn { width: 100%; }
 }
-
-/* ── 头像点击更换 ── */
-.avatar-click { cursor: pointer; width: calc(68px * var(--ui-scale)); height: calc(68px * var(--ui-scale)); overflow: hidden; }
-.avatar-click:hover .avatar-img, .avatar-click:hover .avatar-char { filter: brightness(1.15); }
-.avatar-hint { font-size: 12px; color: var(--dim); margin-top: 8px; text-align: center; }
-
-/* ── 裁剪弹窗 ── */
-.crop-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 100;
-                display: flex; align-items: center; justify-content: center; padding: 16px; }
-.crop-card { background: var(--panel); border: 1px solid var(--line); padding: 22px; width: 420px; max-width: 100%; }
-.crop-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
-.crop-title .en { font-family: var(--disp); font-size: 12px; letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
-.crop-title .cn { font-size: 15px; font-weight: 700; color: var(--tx); }
-.crop-stage { width: 100%; height: 320px; overflow: hidden; background: #0d0d0f; }
-.crop-stage img { display: block; max-width: 100%; }
-.crop-zoom { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-.crop-zoom-label { font-size: 12px; color: var(--dim); flex: none; }
-.crop-zoom input[type=range] { flex: 1; accent-color: var(--yel); }
-.crop-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
-.crop-actions .ef-btn { min-height: 36px; padding: 0 16px; font-size: 13px; }

@@ -216,23 +216,12 @@ final class Account {
     <div class="ef-sec-title"><span class="en">// PROFILE</span><span class="cn">个人资料</span></div>
     <div class="profile-grid">
       <div class="profile-avatar">
-        <div class="avatar-click" onclick="document.getElementById('avfile').click()">
+        <div class="avatar-wrap" onclick="document.getElementById('avfile').click()">
 AVATAR_HTML
-          <div class="avatar-hint">点击头像更换</div>
+          <button type="button" class="avatar-edit" aria-label="更换头像">修改</button>
         </div>
-        <input type="file" id="avfile" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="onAvatarFile(this)">
-        <div class="crop-overlay" id="cropOverlay" style="display:none">
-          <div class="crop-card">
-            <div class="crop-title"><span class="en">// CROP</span><span class="cn">裁剪头像（1:1）</span></div>
-            <div class="crop-stage"><img id="cropImg" alt=""></div>
-            <div class="crop-zoom"><span class="crop-zoom-label">缩放</span><input type="range" id="cropZoom" min="0.5" max="3" step="0.01" value="1"></div>
-            <div class="crop-actions">
-              <button type="button" class="ef-btn ghost" onclick="closeCrop()">取消</button>
-              <button type="button" class="ef-btn" onclick="doCropUpload()">裁剪并上传</button>
-            </div>
-            <div class="ef-msg" id="cm"></div>
-          </div>
-        </div>
+        <input type="file" id="avfile" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="uploadAvatar(this)">
+        <small>点击头像更换</small>
       </div>
       <div class="profile-fields">
         <label class="field"><span>用户昵称</span><input class="ef-input" id="nick" value="NICK_ATTR" maxlength="64"></label>
@@ -428,47 +417,14 @@ function switchCat(cat) {
       const { body } = await P('?route=account/sessions_revoke', {});
       if (body.success) location.href = '/';
     }
-    let cropFile = null;
-    function onAvatarFile(input) {
+    async function uploadAvatar(input) {
       if (!input.files || !input.files[0]) return;
-      cropFile = input.files[0];
-      const reader = new FileReader();
-      reader.onload = (e) => openCrop(e.target.result);
-      reader.readAsDataURL(cropFile);
-      input.value = '';
-    }
-    async function uploadAvatarBlob(blob) {
-      $('cm').textContent = '上传中…';
-      const fd = new FormData(); fd.append('file', blob, 'avatar.png');
+      $('pkm').textContent = '上传中…';
+      const fd = new FormData(); fd.append('file', input.files[0]);
       const r = await fetch('?route=account/avatar', { method: 'POST', body: fd });
-      return await r.json().catch(() => ({}));
-    }
-    let cropper = null;
-    function openCrop(dataUrl) {
-      $('cropOverlay').style.display = 'flex';
-      $('cm').textContent = '';
-      const img = $('cropImg');
-      img.src = dataUrl;
-      if (cropper) { cropper.destroy(); cropper = null; }
-      img.addEventListener('load', () => {
-        cropper = new Cropper(img, {
-          aspectRatio: 1, viewMode: 1, dragMode: 'move',
-          autoCropArea: 1, background: false, responsive: true,
-        });
-      }, { once: true });
-    }
-    function closeCrop() {
-      $('cropOverlay').style.display = 'none';
-      if (cropper) { cropper.destroy(); cropper = null; }
-    }
-    async function doCropUpload() {
-      if (!cropper) return;
-      $('cm').textContent = '上传中…';
-      const canvas = cropper.getCroppedCanvas({ width: 512, height: 512, imageSmoothingQuality: 'high', fillColor: '#fff' });
-      const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
-      const rb = await uploadAvatarBlob(blob);
-      if (rb.success) { $('cm').textContent = '头像已更新'; setTimeout(() => location.reload(), 600); }
-      else { $('cm').textContent = rb.message || '上传失败'; }
+      const rb = await r.json().catch(() => ({}));
+      if (rb.success) { $('pkm').textContent = '头像已更新'; setTimeout(() => location.reload(), 600); }
+      else $('pkm').textContent = rb.message || '上传失败';
     }
     async function logoutThis() {
       const { body } = await P('?route=account/logout', {});
