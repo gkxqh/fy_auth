@@ -162,8 +162,14 @@ final class Identity {
         $st->execute([$studentNo]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
         if ($row !== false && (int)$row['identity_id'] !== $identityId) { return 'student_no_taken'; }
-        $st = $pdo->prepare("UPDATE fy_identity SET student_no = ? WHERE id = ?");
-        $st->execute([$studentNo, $identityId]);
+        try {
+            $st = $pdo->prepare("UPDATE fy_identity SET student_no = ? WHERE id = ?");
+            $st->execute([$studentNo, $identityId]);
+        } catch (PDOException $e) {
+            // check-then-update 竞态兜底：并发抢号撞 uk_student_no（SQLSTATE 23000）
+            if (($e->getCode() ?? '') === '23000') { return 'student_no_taken'; }
+            throw $e;
+        }
         return true;
     }
 

@@ -17,6 +17,7 @@ final class Manage {
         if ($admin === null) { self::renderLogin(); }
         if ($route2 === 'search')   { self::search(); }
         if ($route2 === 'set_role') { self::setRole($admin); }
+        if ($route2 === 'set_student_no') { self::setStudentNo($admin); }
         self::renderPage($admin);
     }
 
@@ -104,6 +105,7 @@ final class Manage {
             'role' => $identity['role'] ?? 'user',
             'department' => $identity['department'] ?? '无',
             'is_dept_head' => (int)($identity['is_dept_head'] ?? 0),
+            'student_no' => (string)($identity['student_no'] ?? ''),
             'status' => $identity['status'],
             'created_at' => $identity['created_at'],
         ]]);
@@ -159,6 +161,55 @@ final class Manage {
         fy_json_out(['success' => true]);
     }
 
+    /**
+     * 学号仲裁（仅 super）：学号是门户认领锚点，本人通道已锁定，
+     * 改错/纠纷由管理员在此改。传空串 = 清除（腾出号码给真正的主人）。
+     * 撞号不做强制抢占——先把占用方的学号清掉，再来设这一个。
+     */
+    private static function setStudentNo(array $admin): void {
+        if (($admin['role'] ?? '') !== 'super') {
+            fy_json_out(['success' => false, 'message' => '仅 super 可修改学号'], 403);
+        }
+        $body = fy_json_body();
+        $phone = isset($body['phone']) && is_string($body['phone']) ? trim($body['phone']) : '';
+        $studentNo = isset($body['student_no']) && is_string($body['student_no']) ? trim($body['student_no']) : '';
+        if (!preg_match('/^1\d{10}$/', $phone)) { fy_json_out(['success' => false, 'message' => '手机号格式有误'], 400); }
+        $identity = Identity::findByPhone($phone);
+        if ($identity === null) { fy_json_out(['success' => false, 'message' => '该手机号无统一身份'], 404); }
+        $identityId = (int)$identity['id'];
+
+        // 现值与目标一致 → 幂等成功
+        $current = trim((string)($identity['student_no'] ?? ''));
+        if ($current === $studentNo) { fy_json_out(['success' => true, 'message' => '原值未变']); }
+
+        if ($studentNo === '') {
+            Identity::clearStudentNo($identityId);
+        } else {
+            // 占用检查先于修改：给管理员明确的「谁占着」提示
+            $st = fy_db()->prepare("SELECT identity_id FROM fy_identity WHERE student_no = ? LIMIT 1");
+            $st->execute([$studentNo]);
+            $holder = $st->fetch(PDO::FETCH_COLUMN);
+            if ($holder !== false && (int)$holder !== $identityId) {
+                fy_json_out(['success' => false, 'message' => "该学号已被身份 #{$holder} 占用，先清除对方的再设置"], 409);
+            }
+            $result = Identity::setStudentNo($identityId, $studentNo);
+            if ($result === 'invalid') { fy_json_out(['success' => false, 'message' => '学号须为 10-13 位数字'], 400); }
+            if ($result === 'student_no_taken') { fy_json_out(['success' => false, 'message' => '该学号已被其他身份占用'], 409); }
+        }
+        // 留痕（不吊销令牌：学号不影响已签发令牌）
+        $st = fy_db()->prepare(
+            "INSERT INTO fy_admin_logs (admin_username, admin_role, action, target_type, target_id, detail, ip, created_at)
+             VALUES (?, ?, 'fyauth_set_student_no', 'identity_phone', ?, ?, ?, NOW())");
+        $st->execute([
+            (string)$admin['username'],
+            (string)($admin['role'] ?? ''),
+            'sub:' . $identityId,
+            json_encode(['phone' => $phone, 'from' => $current, 'to' => $studentNo], JSON_UNESCAPED_UNICODE),
+            fy_client_ip(),
+        ]);
+        fy_json_out(['success' => true]);
+    }
+
     // ───────────────────── 页面 ─────────────────────
 
     private static function renderLogin(): void {
@@ -211,6 +262,9 @@ button{height:40px;border:0;border-radius:10px;background:#4187f2;color:#fff;fon
 <label>角色</label><select id="role"><option value="user">普通用户</option><option value="technician">技术员</option><option value="admin">管理员</option></select>
 <label>部门</label><select id="dept"><option value="无">无</option><option value="维修部">维修部</option><option value="研发部">研发部</option><option value="设计部">设计部</option><option value="运营部">运营部</option></select>
 <label><input type="checkbox" id="head" style="width:auto;height:auto;margin-right:6px">该部门部长（is_dept_head）</label>
+<label>学号仲裁（仅 super；留空提交 = 清除，撞号先清占用方）</label>
+<div style="display:flex;gap:8px"><input id="sno" maxlength="13" inputmode="numeric" placeholder="10-13 位数字，留空则清除">
+<button class="ghost" onclick="doSetSno()">改学号</button></div>
 <div style="margin-top:18px"><button onclick="doSet()">保存修改</button>
 <button class="ghost" style="margin-left:8px" onclick="location.href='?route=manage&act=logout'">退出</button></div>
 <div class="m" id="m"></div></div>
@@ -226,8 +280,9 @@ async function doSearch(){
   const el=\$('info');
   if(body.found){
     el.style.display='block';
-    el.innerHTML='当前：role=<b>'+body.identity.role+'</b> · 部门=<b>'+body.identity.department+'</b> · 部长=<b>'+(body.identity.is_dept_head?'是':'否')+'</b> · 昵称=<b>'+(body.identity.nickname||'（空）')+'</b> · sub=<b>'+body.identity.sub+'</b>';
+    el.innerHTML='当前：role=<b>'+body.identity.role+'</b> · 部门=<b>'+body.identity.department+'</b> · 部长=<b>'+(body.identity.is_dept_head?'是':'否')+'</b> · 昵称=<b>'+(body.identity.nickname||'（空）')+'</b> · 学号=<b>'+(body.identity.student_no||'（空）')+'</b> · sub=<b>'+body.identity.sub+'</b>';
     \$('role').value=body.identity.role;\$('dept').value=body.identity.department;\$('head').checked=!!body.identity.is_dept_head;
+    \$('sno').value=body.identity.student_no||'';
     \$('m').textContent='';
   } else { el.style.display='none'; \$('m').textContent='该手机号无统一身份（需用户先登录过一次 IdP）'; }
 }
@@ -235,6 +290,13 @@ async function doSet(){
   if(!curPhone){\$('m').textContent='请先查询';return}
   const {body}=await post('?route=manage&act=set_role',{phone:curPhone,role:\$('role').value,department:\$('dept').value,is_dept_head:\$('head').checked?1:0});
   if(body.success){\$('m').textContent='已保存并生效';doSearch()}else{\$('m').textContent=body.message||'保存失败'}
+}
+async function doSetSno(){
+  if(!curPhone){\$('m').textContent='请先查询';return}
+  const v=\$('sno').value.trim();
+  if(!confirm('确认把 '+curPhone+' 的学号改为：'+(v||'（清除）')+'？'))return;
+  const {body}=await post('?route=manage&act=set_student_no',{phone:curPhone,student_no:v});
+  if(body.success){\$('m').textContent=body.message||'已保存';doSearch()}else{\$('m').textContent=body.message||'保存失败'}
 }
 </script></body></html>
 HTML;

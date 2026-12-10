@@ -50,9 +50,26 @@ final class Account {
     /**
      * 学号写入公共逻辑（账号中心会话 / 门户 Bearer 双通道共用）。
      * 返回 [success, status, message] 或 null=成功；空串 = 清除学号。
+     * $allowOverwrite=false（本人会话通道）：学号已登记时锁定——不可改、不可清空，
+     *   原值重复提交幂等成功；首次自填后即锁，改错联系管理员。
+     * $allowOverwrite=true（门户回写/管理员通道）：门户是已验证权威，可覆盖本人值。
      */
-    private static function applyStudentNo(int $identityId, $value): ?array {
+    private static function applyStudentNo(int $identityId, $value, bool $allowOverwrite = false): ?array {
         $studentNo = is_string($value) ? trim($value) : '';
+        $st = fy_db()->prepare("SELECT student_no FROM fy_identity WHERE id = ?");
+        $st->execute([$identityId]);
+        $current = trim((string)($st->fetchColumn() ?: ''));
+        return self::applyStudentNoChecked($identityId, $studentNo, $current, $allowOverwrite);
+    }
+
+    /** 学号策略核心（current 由调用方取好；Manage 管理通道复用） */
+    private static function applyStudentNoChecked(int $identityId, string $studentNo, string $current, bool $allowOverwrite): ?array {
+        if (!$allowOverwrite && $current !== '') {
+            if ($studentNo === $current) { return null; }
+            return [false, 403, $studentNo === ''
+                ? '学号已登记，不可清空；如需修改请联系管理员'
+                : '学号已登记，不可自行修改；如需修改请联系管理员'];
+        }
         if ($studentNo === '') {
             Identity::clearStudentNo($identityId);
             return null;
@@ -72,8 +89,27 @@ final class Account {
         if (!array_key_exists('student_no', $body) || !is_string($body['student_no'])) {
             fy_json_out(['success' => false, 'message' => '缺少 student_no'], 400);
         }
-        $err = self::applyStudentNo((int)$identity['id'], $body['student_no']);
+        $identityId = (int)$identity['id'];
+        $st = fy_db()->prepare("SELECT student_no FROM fy_identity WHERE id = ?");
+        $st->execute([$identityId]);
+        $from = trim((string)($st->fetchColumn() ?: ''));
+        // 门户回写走覆盖通道：认领绑定是已验证权威（凭门户账号密码 + 学号一致性校验）
+        $err = self::applyStudentNo($identityId, $body['student_no'], true);
         if ($err !== null) { fy_json_out(['success' => $err[0], 'message' => $err[2]], $err[1]); }
+        // 实际变更（含清空）写审计：回写是用户不可见的后台动作，必须可追溯
+        $to = trim((string)$body['student_no']);
+        if ($from !== $to) {
+            $st = fy_db()->prepare(
+                "INSERT INTO fy_admin_logs (admin_username, admin_role, action, target_type, target_id, detail, ip, created_at)
+                 VALUES (?, ?, 'fyauth_student_no_writeback', 'identity_sub', ?, ?, ?, NOW())");
+            $st->execute([
+                'client:' . implode(',', (array)(fy_config()['student_no_clients'] ?? ['approval'])),
+                'bearer',
+                'sub:' . $identityId,
+                json_encode(['from' => $from, 'to' => $to], JSON_UNESCAPED_UNICODE),
+                fy_client_ip(),
+            ]);
+        }
         fy_json_out(['success' => true]);
     }
 
@@ -271,7 +307,7 @@ AVATAR_HTML
       <div class="profile-fields">
         <label class="field"><span>用户昵称</span><input class="ef-input" id="nick" value="NICK_ATTR" maxlength="64"></label>
         <label class="field"><span>所在校区</span><select class="ef-input" id="campus">CAMPUS_OPTIONS</select></label>
-        <label class="field"><span>学号</span><input class="ef-input" id="studentNo" value="STUDENT_NO_ATTR" maxlength="13" inputmode="numeric" placeholder="13 位数字（选填）"></label>
+        <label class="field"><span>学号</span><input class="ef-input" id="studentNo" value="STUDENT_NO_ATTR" maxlength="13" inputmode="numeric" placeholder="SN_PLACEHOLDER"SN_READONLY><small class="field-hint" id="snHint">SN_HINT</small></label>
         <div class="field static"><span>手机号</span><b>PHONE_MASKED</b></div>
         <div class="field static"><span>邮箱</span><b>EMAIL_PLAIN</b></div>
       </div>
@@ -387,7 +423,11 @@ function switchCat(cat) {
     }
     async function saveProfile() {
       \$('pm').textContent = '';
-      const profile = await P('?route=account/profile', { nickname: \$('nick').value.trim(), campus: \$('campus').value, student_no: \$('studentNo').value.trim() });
+      const sn = \$('studentNo').value.trim();
+      // 首次自填学号：弹窗核对（保存后锁定，改错需联系管理员）
+      if (sn && !SN_LOCKED && sn !== 'SN_INITIAL' &&
+          !confirm('将登记学号 ' + sn + '。\\n保存后不可自行修改或清空，改错需联系管理员。\\n请再次核对每一位数字，确认无误？')) { return; }
+      const profile = await P('?route=account/profile', { nickname: \$('nick').value.trim(), campus: \$('campus').value, student_no: sn });
       if (!profile.body.success) { \$('pm').textContent = profile.body.message || '资料保存失败'; return; }
       if (TECH_SETTINGS) {
         const tech = await P('?route=account/tech_settings', {
@@ -588,7 +628,9 @@ TECH;
         }
         // 学号必须先于 $repl 取值——曾把定义放在 $repl 之后，容器 log_errors=Off
         // 无 warning，STUDENT_NO_ATTR 恒为空串，页面永远显示「未填写」
-        $studentNoAttr = htmlspecialchars((string)($identity['student_no'] ?? ''), ENT_QUOTES);
+        $studentNoRaw = trim((string)($identity['student_no'] ?? ''));
+        $studentNoLocked = $studentNoRaw !== '';
+        $studentNoAttr = htmlspecialchars($studentNoRaw, ENT_QUOTES);
         $repl = [
             'AVATAR_HTML'  => $avatarHtml,
             'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
@@ -598,6 +640,13 @@ TECH;
             'CAMPUS_OPTIONS' => $campusOptions,
             'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
             'STUDENT_NO_ATTR' => $studentNoAttr,
+            'SN_READONLY'  => $studentNoLocked ? ' readonly' : '',
+            'SN_PLACEHOLDER' => $studentNoLocked ? '' : '13 位数字（选填）',
+            'SN_HINT'      => $studentNoLocked
+                ? '已登记，由门户绑定或自行填写；修改请联系管理员'
+                : '首次可自行填写，保存后锁定（门户认领也会自动登记）',
+            'SN_LOCKED'    => $studentNoLocked ? 'true' : 'false',
+            'SN_INITIAL'   => $studentNoAttr,
             'EMAIL_PLAIN'  => htmlspecialchars($email !== '' ? $email : '未绑定', ENT_QUOTES),
             'EMAIL_VIEW'   => $emailView,
             'EMAIL_STAT'   => $emailBound ? '1' : '0',
