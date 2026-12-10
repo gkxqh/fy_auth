@@ -70,10 +70,11 @@ return [
     // 允许经 Bearer 通道回写学号的客户端（aud 白名单）；不在列表里的 token 一律 401
     'student_no_clients' => ['approval'],
 
-    // 志愿积分门户摘要（账号中心「我的服务」与积分统计格实时展示；留空则静默降级为不显示）
-    // url 为门户 OPERATOR_KEY 区 API（不能带查询串，sub 由代码追加）；key 即门户 approval.env 里的 OPERATOR_KEY
+    // 志愿积分门户（账号中心统计格/服务行/志愿足迹面板实时展示；留空则静默降级为不显示）
+    // url 为门户 OPERATOR_KEY 区 API footprint（摘要+雷达+热力一次拉全；不能带查询串，sub 由代码追加）
+    // key 即门户 approval.env 里的 OPERATOR_KEY
     'portal_summary' => [
-        'url' => 'https://app.feiyang.ac.cn/approval/api/fy/summary',
+        'url' => 'https://app.feiyang.ac.cn/approval/api/fy/footprint',
         'key' => 'REPLACE_ME_PORTAL_OPERATOR_KEY',
     ],
 

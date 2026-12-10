@@ -48,9 +48,9 @@ final class Account {
     }
 
     /**
-     * 志愿积分门户摘要：账号中心渲染时经 OPERATOR_KEY 通道实时查询。
-     * 60 秒本地缓存（成功与失败都缓存）：门户宕机时不拖累页面与 php-fpm worker。
-     * 任何失败（未配置/超时/非 200/非 JSON）返回 null，页面静默降级为无门户数据。
+     * 志愿积分门户数据：账号中心渲染时经 OPERATOR_KEY 通道实时查询（雷达+热力+摘要一次拉全）。
+     * 静态缓存只是单次请求内的备忘（FPM 每请求重建，不跨请求）；门户宕机时每次渲染
+     * 最多付出 2.5s 超时代价，个人访问频率下可接受。失败一律返回 null 静默降级。
      */
     private static ?array $portalCache = null;   // [expires_ts, identityId, data|null]
 
@@ -141,8 +141,8 @@ final class Account {
         }
         if (!$byDate) { return '<div class="fp-empty">近一年暂无积分记录</div>'; }
         $cell = 12; $gap = 3; $top = 4; $left = 4;
-        // UTC「今天」与 SQLite date('now') 同基准；起点回溯 363 天并对齐周一
-        $end = strtotime('today');
+        // 「今天」显式取 UTC，与 SQLite date('now') 同基准（PHP 默认时区不保证是 UTC）
+        $end = strtotime('today UTC');
         $start = strtotime('-363 days', $end);
         $start -= (int)date('N', $start) - 1;
         $days = (int)floor(($end - $start) / 86400) + 1;
@@ -158,7 +158,7 @@ final class Account {
             $row = $i % 7;
             $v = $byDate[$d] ?? null;
             $cls = 'fp-c0';
-            if ($v !== null) {
+            if ($v !== null && $v != 0.0) {
                 $cls = $v < 0 ? 'fp-cn' : ($v > $q * 3 ? 'fp-c4' : ($v > $q * 2 ? 'fp-c3' : ($v > $q ? 'fp-c2' : 'fp-c1')));
             }
             $label = $d . ' · ' . ($v === null ? '无记录' : self::fmtPts($v) . ' 分');
