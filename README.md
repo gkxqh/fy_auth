@@ -12,7 +12,7 @@
 | 边缘代理 | ECS `47.102.111.132` · 1Panel OpenResty · `*.feiyang.ac.cn` 泛域名证书 |
 | **fy-auth（本仓库）** | ECS `/www/sites/auth.feiyang.ac.cn/` → php8-0（FastCGI `127.0.0.1:9000`） |
 | MySQL | ECS mysql 容器，单库 `foc`；`fy_* / fdx_* / fyd_* / fyacademy_* / fyr_*` 同库 |
-| 生产 focapi | 新机 `10.66.66.2:8080`（线下台式机，frp/WireGuard 穿透，ECS 反代） |
+| 生产 focapi | **ECS 本机** `/www/sites/focapi.feiyang.ac.cn/index/` → php8-0（FastCGI `127.0.0.1:9000`）；focapp.feiyang.ac.cn 同站点别名（newrepair 在其下 `public/newrepair/`）。2026-12-10 P3 部署时实测核实——此前记录的"已迁新机 10.66.66.2"系误判（新机仅 `/iso/` 隔离联调入口与 canary） |
 | 其他系统 | 论坛 Discourse / Wiki / 云盘 Cloudreve(`:5212`) / 积分门户等，见各系统接入章节 |
 
 php-fpm 进程池 (`/usr/local/etc/php-fpm.d/www.conf`)：`pm = ondemand`，`pm.max_children = 20`（原为 2，2026-12-10 调整；备份 `www.conf.bak.20261210-000526`），语法检查和平滑重载均已通过。
@@ -140,7 +140,8 @@ docker exec php8-0 php /www/sites/auth.feiyang.ac.cn/log/_smoke.php
 - 首方直连 grant（`fy_sms` / `fy_qr` / `fy_wechat_mp`）尚未纳入浏览器会话闸门；如需全端强制，需配合客户端绑定引导另行接入。
 - `id.feiyang.ac.cn` / `my.feiyang.ac.cn` 别名解析与 301 配置。
 - 新增邮箱/通行密钥/账号中心后整体重跑 `tests/smoke.php` 与 `tests/e2e.sh`。
-- focapi 第零级 token.php 补丁仍在新机 `10.66.66.2` 待部署（见 `deploy/patches/`）。
+- ~~focapi 第零级 token.php 补丁待部署~~ **已部署（2026-12-10）**：`utils/token.php` 第零级 JWT 分支 + `utils/fyauth_verify.php`（含并发建行事务锁、按 verified 手机号认领存量行）+ 站点 `keys/fyauth_jwt_public.pem`。E2E 全绿（JWT 业务链路/业务行兜底/newrepair auto_login 自动入册/认领路径/伪造拒绝/revoke 联动/存量回归）。部署与回滚脚本：`FOC/backend_addons/deploy_fyauth_p3.sh`；备份 `token.php.bak-20261210-fyauth` + 候选包 `20261210-fyauth-token/backup/`。评审留痕：两轮子代理评审（YES + 增量确认）。
+- 跟踪项：focapi 验签未校验 aud（单 IdP 风险低，密钥轮换时一并加）；fy_oauth 授权码 client_id 白名单未做 per-route 收口；`fy_users` 同 phone 多 verified 行的监控对账（认领守卫已堵新增，存量 19 组重复号由 seed 链接兜住）。
 - 已知历史问题：focapi ticket/set 服务端不校验状态机；`phonelogin.php` 硬编码审核凭据（P6 移入 config）。
 
 ## 回滚
