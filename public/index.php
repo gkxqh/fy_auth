@@ -98,6 +98,7 @@ switch ($route) {
             'nickname' => $identity['nickname'],
             'campus' => $identity['campus'],
             'fy_role' => $identity['role'] ?? 'user',
+            'student_no' => $identity['student_no'] ?? null,
             'fy_department' => $identity['department'] ?? '无',
             'fy_dept_head' => (int)($identity['is_dept_head'] ?? 0),
         ]);
@@ -181,6 +182,12 @@ switch ($route) {
             'account/logout' => 'logout',
         ];
         Account::{$map[$route]}();
+        break;
+
+    // ── 学号写入（门户等客户端凭 access_token 服务端回写；与 userinfo 同一 Bearer 通道）──
+    case 'account/student_no':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
+        Account::setStudentNoBearer();
         break;
 
     // ── 头像上传（multipart，会话必填）──

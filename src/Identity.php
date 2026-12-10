@@ -150,7 +150,31 @@ final class Identity {
         return $st->rowCount() > 0;
     }
 
-    /** 补齐/更新资料字段（仅白名单键；email 不在此列——唯一入口是 setEmail()，走绑定唯一约束） */
+    /**
+     * 登记学号（全局唯一）。返回 true / 'student_no_taken' / 'invalid'。
+     * 学号同时作为门户认领锚点与远期找回密码验证因子，仅本人可在账号中心设置。
+     */
+    public static function setStudentNo(int $identityId, string $studentNo): bool|string {
+        $studentNo = trim($studentNo);
+        if (!preg_match('/^[0-9]{10,13}$/', $studentNo)) { return 'invalid'; }
+        $pdo = fy_db();
+        $st = $pdo->prepare("SELECT identity_id FROM fy_identity WHERE student_no = ? LIMIT 1");
+        $st->execute([$studentNo]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row !== false && (int)$row['identity_id'] !== $identityId) { return 'student_no_taken'; }
+        $st = $pdo->prepare("UPDATE fy_identity SET student_no = ? WHERE id = ?");
+        $st->execute([$studentNo, $identityId]);
+        return true;
+    }
+
+    /** 清空学号（改为空即清除） */
+    public static function clearStudentNo(int $identityId): true {
+        $st = fy_db()->prepare("UPDATE fy_identity SET student_no = NULL WHERE id = ?");
+        $st->execute([$identityId]);
+        return true;
+    }
+
+    /** 补齐/更新资料字段（仅白名单键；email/student_no 有各自的唯一入口） */
     public static function updateProfile(int $id, array $fields): void {
         $allowed = ['nickname', 'campus', 'avatar'];
         $sets = [];

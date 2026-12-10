@@ -39,7 +39,40 @@ final class Account {
             if (mb_strlen($campus) > 10) { fy_json_out(['success' => false, 'message' => '校区过长'], 400); }
             $fields['campus'] = $campus;
         }
+        if (array_key_exists('student_no', $body)) {
+            $err = self::applyStudentNo((int)$identity['id'], $body['student_no']);
+            if ($err !== null) { fy_json_out(['success' => $err[0], 'message' => $err[2]], $err[1]); }
+        }
         Identity::updateProfile((int)$identity['id'], $fields);
+        fy_json_out(['success' => true]);
+    }
+
+    /**
+     * 学号写入公共逻辑（账号中心会话 / 门户 Bearer 双通道共用）。
+     * 返回 [success, status, message] 或 null=成功；空串 = 清除学号。
+     */
+    private static function applyStudentNo(int $identityId, $value): ?array {
+        $studentNo = is_string($value) ? trim($value) : '';
+        if ($studentNo === '') {
+            Identity::clearStudentNo($identityId);
+            return null;
+        }
+        $result = Identity::setStudentNo($identityId, $studentNo);
+        if ($result === 'invalid') { return [false, 400, '学号须为 10-13 位数字']; }
+        if ($result === 'student_no_taken') { return [false, 409, '该学号已绑定其他飞扬账号']; }
+        return null;
+    }
+
+    /** POST ?route=account/student_no {student_no} —— Bearer 通道写学号（门户等客户端服务端回写用） */
+    public static function setStudentNoBearer(): void {
+        $identity = Verify::identityFromBearer();
+        if ($identity === null) { fy_json_out(['success' => false, 'message' => 'invalid_token'], 401); }
+        $body = fy_json_body();
+        if (!array_key_exists('student_no', $body) || !is_string($body['student_no'])) {
+            fy_json_out(['success' => false, 'message' => '缺少 student_no'], 400);
+        }
+        $err = self::applyStudentNo((int)$identity['id'], $body['student_no']);
+        if ($err !== null) { fy_json_out(['success' => $err[0], 'message' => $err[2]], $err[1]); }
         fy_json_out(['success' => true]);
     }
 
@@ -237,6 +270,7 @@ AVATAR_HTML
       <div class="profile-fields">
         <label class="field"><span>用户昵称</span><input class="ef-input" id="nick" value="NICK_ATTR" maxlength="64"></label>
         <label class="field"><span>所在校区</span><select class="ef-input" id="campus">CAMPUS_OPTIONS</select></label>
+        <label class="field"><span>学号</span><input class="ef-input" id="studentNo" value="STUDENT_NO_ATTR" maxlength="13" inputmode="numeric" placeholder="13 位数字（选填）"></label>
         <div class="field static"><span>手机号</span><b>PHONE_MASKED</b></div>
         <div class="field static"><span>邮箱</span><b>EMAIL_PLAIN</b></div>
       </div>
@@ -320,7 +354,7 @@ function switchCat(cat) {
     }
     async function saveProfile() {
       \$('pm').textContent = '';
-      const profile = await P('?route=account/profile', { nickname: \$('nick').value.trim(), campus: \$('campus').value });
+      const profile = await P('?route=account/profile', { nickname: \$('nick').value.trim(), campus: \$('campus').value, student_no: \$('studentNo').value.trim() });
       if (!profile.body.success) { \$('pm').textContent = profile.body.message || '资料保存失败'; return; }
       if (TECH_SETTINGS) {
         const tech = await P('?route=account/tech_settings', {
@@ -527,6 +561,7 @@ TECH;
             'CREATED'      => htmlspecialchars($memberSince, ENT_QUOTES),
             'CAMPUS_OPTIONS' => $campusOptions,
             'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
+            'STUDENT_NO_ATTR' => $studentNoAttr,
             'EMAIL_PLAIN'  => htmlspecialchars($email !== '' ? $email : '未绑定', ENT_QUOTES),
             'EMAIL_VIEW'   => $emailView,
             'EMAIL_STAT'   => $emailBound ? '1' : '0',
@@ -536,6 +571,7 @@ TECH;
             'MEMBER_DAYS'  => (string)$memberDays,
             'SUB_ID'       => (string)$identity['id'],
         ];
+        $studentNoAttr = htmlspecialchars((string)($identity['student_no'] ?? ''), ENT_QUOTES);
         $html = strtr($html, $repl);
         echo $html;
         exit;
