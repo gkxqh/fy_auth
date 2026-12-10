@@ -78,6 +78,81 @@ final class Account {
         fy_json_out(['success' => true]);
     }
 
+    /** POST ?route=account/tech_settings —— 技术员接单设置（与 App/小程序同一批 fy_users 字段） */
+    public static function updateTechSettings(): void {
+        $identity = Authorize::currentIdentity();
+        if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
+        if (!in_array((string)($identity['role'] ?? 'user'), ['technician', 'admin'], true)) {
+            fy_json_out(['success' => false, 'status' => 'forbidden'], 403);
+        }
+        $body = fy_json_body();
+        $fields = [];
+        if (array_key_exists('wants', $body)) { $fields['wants'] = (string)$body['wants']; }
+        if (array_key_exists('canDuo', $body)) { $fields['canDuo'] = (int)$body['canDuo']; }
+        if (array_key_exists('max_concurrent', $body)) { $fields['max_concurrent'] = (int)$body['max_concurrent']; }
+        if (!$fields || !Identity::updateTechSettings((int)$identity['id'], $fields)) {
+            fy_json_out(['success' => false, 'status' => 'invalid_params'], 400);
+        }
+        fy_json_out(['success' => true]);
+    }
+
+    /** POST ?route=account/sessions —— 已登录设备列表 */
+    public static function sessions(): void {
+        $identity = Authorize::currentIdentity();
+        if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
+        $st = fy_db()->prepare(
+            "SELECT session_id, ip, user_agent, auth_method, created_at, last_used_at
+             FROM fy_oidc_sessions WHERE identity_id = ? AND expires_at > NOW()
+             ORDER BY last_used_at DESC, created_at DESC");
+        $st->execute([(int)$identity['id']]);
+        $current = (string)($identity['session_hash'] ?? '');
+        $list = [];
+        foreach ($st->fetchAll() as $row) {
+            $list[] = [
+                'id'         => substr((string)$row['session_id'], 0, 12),
+                'current'    => (string)$row['session_id'] === $current,
+                'device'     => self::deviceLabel((string)($row['user_agent'] ?? '')),
+                'auth'       => (string)($row['auth_method'] ?? ''),
+                'ip'         => (string)($row['ip'] ?? ''),
+                'login_at'   => (string)($row['created_at'] ?? ''),
+                'last_used'  => (string)($row['last_used_at'] ?? $row['created_at'] ?? ''),
+            ];
+        }
+        fy_json_out(['success' => true, 'sessions' => $list]);
+    }
+
+    /** POST ?route=account/sessions_revoke_one —— 下线指定设备（会话 id 前 12 位） */
+    public static function sessionRevoke(): void {
+        $identity = Authorize::currentIdentity();
+        if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
+        $body = fy_json_body();
+        $id = isset($body['id']) && is_string($body['id']) ? strtolower(trim($body['id'])) : '';
+        if (!preg_match('/^[0-9a-f]{12}$/', $id)) { fy_json_out(['success' => false, 'status' => 'invalid_params'], 400); }
+        $st = fy_db()->prepare(
+            "DELETE FROM fy_oidc_sessions WHERE identity_id = ? AND session_id LIKE ?");
+        $st->execute([(int)$identity['id'], $id . '%']);
+        if ($st->rowCount() === 0) { fy_json_out(['success' => false, 'status' => 'not_found'], 404); }
+        fy_json_out(['success' => true]);
+    }
+
+    /** 把 User-Agent 归纳成设备类型 + 浏览器 */
+    private static function deviceLabel(string $ua): string {
+        if ($ua === '') { return '未知设备'; }
+        $os = '其他设备';
+        if (stripos($ua, 'Windows') !== false) { $os = 'Windows 电脑'; }
+        elseif (stripos($ua, 'Android') !== false) { $os = 'Android 设备'; }
+        elseif (stripos($ua, 'iPhone') !== false || stripos($ua, 'iPad') !== false) { $os = 'Apple 移动设备'; }
+        elseif (stripos($ua, 'Macintosh') !== false || stripos($ua, 'Mac OS X') !== false) { $os = 'Mac 电脑'; }
+        elseif (stripos($ua, 'Linux') !== false) { $os = 'Linux 设备'; }
+        $browser = '';
+        if (stripos($ua, 'Edg/') !== false) { $browser = 'Edge'; }
+        elseif (stripos($ua, 'Chrome/') !== false) { $browser = 'Chrome'; }
+        elseif (stripos($ua, 'Firefox/') !== false) { $browser = 'Firefox'; }
+        elseif (stripos($ua, 'Safari/') !== false) { $browser = 'Safari'; }
+        elseif (stripos($ua, 'MicroMessenger') !== false) { $browser = '微信'; }
+        return $browser === '' ? $os : $os . ' · ' . $browser;
+    }
+
     // ───────────────────── 页面 ─────────────────────
 
     private static function renderPage(array $identity): void {
@@ -86,7 +161,9 @@ final class Account {
         header('X-Frame-Options: DENY');
 
         $nick = (string)($identity['nickname'] ?? '');
-        $roleCn = ['user' => '普通用户', 'technician' => '技术员', 'admin' => '管理员'][($identity['role'] ?? 'user')] ?? '普通用户';
+        $role = (string)($identity['role'] ?? 'user');
+        $roleCn = ['user' => '普通用户', 'technician' => '技术员', 'admin' => '管理员'][$role] ?? '普通用户';
+        $isTech = in_array($role, ['technician', 'admin'], true);
         $campus = (string)($identity['campus'] ?? '');
         $phone = (string)($identity['phone'] ?? '');
         $phoneMasked = $phone !== '' ? substr($phone, 0, 3) . '****' . substr($phone, -4) : '未绑定';
@@ -96,6 +173,11 @@ final class Account {
         $avatarChar = mb_substr($nick !== '' ? $nick : '飞', 0, 1);
         $created = substr((string)($identity['created_at'] ?? ''), 0, 10);
         $memberDays = $memberSince !== '' ? max(1, (int)ceil((time() - strtotime($memberSince)) / 86400)) : 1;
+        $wants = (string)($identity['tech_wants'] ?? 'c');
+        if (!in_array($wants, ['a', 'b', 'c', 'd', 'e'], true)) { $wants = 'c'; }
+        $wantsIndex = (int)array_search($wants, ['a', 'b', 'c', 'd', 'e'], true);
+        $canDuo = (int)($identity['tech_can_duo'] ?? 0) === 1;
+        $maxConcurrent = max(1, min(10, (int)($identity['tech_max_concurrent'] ?? 1)));
 
         $html = <<<HTML
 <!DOCTYPE html>
@@ -113,11 +195,6 @@ final class Account {
 <div class="wrap ef-in">
   <div class="eyebrow"><b>// FEIYANG</b> ACCOUNT CENTER &nbsp;·&nbsp; NO.SUB_ID</div>
   <div class="headrow">
-    <div class="avatar-wrap">
-AVATAR_HTML
-      <button type="button" class="avatar-edit" onclick="document.getElementById('avfile').click()">修改</button>
-      <input type="file" id="avfile" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="uploadAvatar(this)">
-    </div>
     <div class="brand"><span class="brand-cn">NICK</span><span class="brand-en">MEMBER SINCE CREATED</span></div>
     <span class="ef-tag accent" style="align-self:center">ROLE_CN</span>
   </div>
@@ -137,12 +214,25 @@ AVATAR_HTML
         <div class="ac-panel on" id="panel-profile">
   <div class="ef-sec">
     <div class="ef-sec-title"><span class="en">// PROFILE</span><span class="cn">个人资料</span></div>
-    <div class="ef-kv"><span class="k">昵称</span><span class="v"><input class="ef-input" id="nick" value="NICK_ATTR" maxlength="64"></span></div>
-    <div class="ef-kv"><span class="k">校区</span><span class="v"><input class="ef-input" id="campus" value="CAMPUS_ATTR" maxlength="10" placeholder="江安/望江/华西"></span></div>
-    <div class="ef-kv"><span class="k">手机号</span><span class="v">PHONE_MASKED</span></div>
-    <div class="ef-kv"><span class="k">保存</span><span class="v"><button class="ef-btn" onclick="saveProfile()">保存修改</button></span></div>
-    <div class="ef-msg" id="pm"></div>
+    <div class="profile-grid">
+      <div class="profile-avatar">
+        <div class="avatar-wrap" onclick="document.getElementById('avfile').click()">
+AVATAR_HTML
+          <button type="button" class="avatar-edit" aria-label="更换头像">修改</button>
+        </div>
+        <input type="file" id="avfile" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="uploadAvatar(this)">
+        <small>点击头像更换</small>
+      </div>
+      <div class="profile-fields">
+        <label class="field"><span>用户昵称</span><input class="ef-input" id="nick" value="NICK_ATTR" maxlength="64"></label>
+        <label class="field"><span>所在校区</span><select class="ef-input" id="campus">CAMPUS_OPTIONS</select></label>
+        <div class="field static"><span>手机号</span><b>PHONE_MASKED</b></div>
+        <div class="field static"><span>邮箱</span><b>EMAIL_PLAIN</b></div>
+      </div>
+    </div>
   </div>
+TECH_CARD_HTML
+  <div class="profile-actions"><button class="ef-btn" onclick="saveProfile()">保存修改</button><div class="ef-msg" id="pm"></div></div>
         </div>
         <div class="ac-panel" id="panel-security">
   <div class="ef-sec">
@@ -166,9 +256,12 @@ AVATAR_HTML
     <div class="ef-msg" id="pkm"></div>
   </div>
   <div class="ef-sec">
-    <div class="ef-sec-title"><span class="en">// SESSION</span><span class="cn">会话</span></div>
-    <div class="ef-kv"><span class="k">退出登录（本设备）</span><span class="v"><button class="ef-btn ghost" onclick="logoutThis()">退出登录</button></span></div>
-    <div class="ef-kv"><span class="k">退出所有设备</span><span class="v"><button class="ef-btn danger" onclick="revokeAll()">全部退出</button></span></div>
+    <div class="ef-sec-title"><span class="en">// DEVICES</span><span class="cn">已登录设备</span></div>
+    <div id="sessionList"><div class="device-row"><span class="body"><small>加载中…</small></span></div></div>
+    <div class="device-actions">
+      <button class="ef-btn ghost" onclick="logoutThis()">退出本设备</button>
+      <button class="ef-btn danger" onclick="revokeAll()">退出所有设备</button>
+    </div>
     <div class="ef-msg" id="sm"></div>
   </div>
         </div>
@@ -199,6 +292,10 @@ function switchCat(cat) {
 
     const P = (url, data) => fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data || {}) })
       .then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+    const TECH_SETTINGS = TECH_SETTINGS_JSON;
+    const WANTS_LABELS = ['暂停接单','减少接单','正常接单','增加接单','全力接单'];
+    function syncWantsLabel() { const el = \$('wantsLabel'); if (el) el.textContent = WANTS_LABELS[Number(\$('wants').value)] || ''; }
+    function syncMaxLabel() { const el = \$('maxConcurrentLabel'); if (el) el.textContent = \$('maxConcurrent').value + ' 单'; }
     function b64uToBuf(b64) {
       const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
       const buf = new Uint8Array(bin.length);
@@ -211,10 +308,43 @@ function switchCat(cat) {
       return btoa(s).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
     }
     async function saveProfile() {
-      const { body } = await P('?route=account/profile', { nickname: \$('nick').value.trim(), campus: \$('campus').value.trim() });
-      \$('pm').textContent = body.success ? '已保存' : (body.message || '保存失败');
-      \$('pm').className = 'm' + (body.success ? ' ok' : '');
-      if (body.success) setTimeout(() => location.reload(), 600);
+      \$('pm').textContent = '';
+      const profile = await P('?route=account/profile', { nickname: \$('nick').value.trim(), campus: \$('campus').value });
+      if (!profile.body.success) { \$('pm').textContent = profile.body.message || '资料保存失败'; return; }
+      if (TECH_SETTINGS) {
+        const tech = await P('?route=account/tech_settings', {
+          wants: \$('wants').value,
+          canDuo: \$('canDuo').checked ? 1 : 0,
+          max_concurrent: Number(\$('maxConcurrent').value)
+        });
+        if (!tech.body.success) { \$('pm').textContent = '技术员设置保存失败：' + (tech.body.status || '未知错误'); return; }
+      }
+      \$('pm').textContent = '已保存';
+      \$('pm').className = 'm ok';
+      setTimeout(() => location.reload(), 600);
+    }
+    async function loadSessions() {
+      const { body } = await P('?route=account/sessions', {});
+      const el = \$('sessionList'); if (!el) return; el.innerHTML = '';
+      if (!body.success || !body.sessions.length) { el.innerHTML = '<div class="device-row"><span class="body"><small>暂无登录设备</small></span></div>'; return; }
+      for (const s of body.sessions) {
+        const row = document.createElement('div'); row.className = 'device-row' + (s.current ? ' current' : '');
+        const info = document.createElement('span'); info.className = 'body';
+        const title = document.createElement('b'); title.textContent = s.device + (s.current ? ' · 当前设备' : '');
+        const sub = document.createElement('small');
+        sub.textContent = '登录 ' + (s.login_at || '—') + ' · 最近使用 ' + (s.last_used || '—') + (s.ip ? ' · ' + s.ip : '');
+        info.appendChild(title); info.appendChild(sub); row.appendChild(info);
+        if (!s.current) {
+          const btn = document.createElement('button'); btn.className = 'ghost'; btn.textContent = '下线';
+          btn.onclick = async () => {
+            if (!confirm('确认下线这台设备？')) return;
+            const { body: rb } = await P('?route=account/sessions_revoke_one', { id: s.id });
+            if (rb.success) loadSessions(); else \$('sm').textContent = '下线失败';
+          };
+          row.appendChild(btn);
+        }
+        el.appendChild(row);
+      }
     }
     let bindShown = false;
     function toggleBind() {
@@ -301,6 +431,9 @@ function switchCat(cat) {
       if (body.success) location.href = '/';
     }
     loadPk();
+    loadSessions();
+    syncWantsLabel();
+    syncMaxLabel();
     </script>
 </body>
 </html>
@@ -315,17 +448,46 @@ HTML;
         $avatarUrl = trim((string)($identity['avatar'] ?? '')) !== '' ? Qiniu::avatarLink((string)$identity['avatar']) : '';
         $avatarHtml = $avatarUrl !== ''
             ? '<img class="avatar-img" src="' . htmlspecialchars($avatarUrl, ENT_QUOTES) . '" alt="">'
-            : htmlspecialchars($avatarChar, ENT_QUOTES);
+            : '<span class="avatar-fallback">' . htmlspecialchars($avatarChar, ENT_QUOTES) . '</span>';
+        $campusOptions = '';
+        foreach (['江安', '望江', '华西'] as $campusOption) {
+            $campusOptions .= '<option value="' . $campusOption . '"' . ($campusOption === $campus ? ' selected' : '') . '>' . $campusOption . '</option>';
+        }
+        $techCardHtml = '';
+        if ($isTech) {
+            $checked = $canDuo ? ' checked' : '';
+            $techCardHtml = <<<TECH
+  <div class="ef-sec tech-card">
+    <div class="ef-sec-title"><span class="en">// TECHNICIAN</span><span class="cn">技术员接单设置</span></div>
+    <div class="tech-row">
+      <label class="tech-label" for="wants">接单意愿 <b id="wantsLabel"></b></label>
+      <input class="ef-range" type="range" id="wants" min="0" max="4" step="1" value="$wantsIndex" oninput="syncWantsLabel()">
+    </div>
+    <div class="tech-row">
+      <label class="tech-label" for="maxConcurrent">同时接单上限 <b id="maxConcurrentLabel"></b></label>
+      <input class="ef-range" type="range" id="maxConcurrent" min="1" max="10" step="1" value="$maxConcurrent" oninput="syncMaxLabel()">
+      <small>同时维修中的工单达到上限后，系统将暂停自动派新单给您</small>
+    </div>
+    <label class="switch-row">
+      <span><b>多校区接单意愿</b><small>开启后将支持接收来自其他校区同学的设备报修工单</small></span>
+      <input type="checkbox" id="canDuo"$checked>
+    </label>
+  </div>
+TECH;
+        }
         $repl = [
             'AVATAR_HTML'  => $avatarHtml,
             'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
             'NICK'         => htmlspecialchars($nick !== '' ? $nick : '飞扬用户', ENT_QUOTES),
             'ROLE_CN'      => htmlspecialchars($roleCn, ENT_QUOTES),
             'CREATED'      => htmlspecialchars($memberSince, ENT_QUOTES),
-            'CAMPUS_ATTR'  => htmlspecialchars($campus, ENT_QUOTES),
+            'CAMPUS_OPTIONS' => $campusOptions,
             'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
+            'EMAIL_PLAIN'  => htmlspecialchars($email !== '' ? $email : '未绑定', ENT_QUOTES),
             'EMAIL_VIEW'   => $emailView,
             'EMAIL_STAT'   => $emailBound ? '1' : '0',
+            'TECH_CARD_HTML' => $techCardHtml,
+            'TECH_SETTINGS_JSON' => $isTech ? 'true' : 'false',
                         'MEMBERSINCE'  => htmlspecialchars($memberSince, ENT_QUOTES),
             'MEMBER_DAYS'  => (string)$memberDays,
             'SUB_ID'       => (string)$identity['id'],

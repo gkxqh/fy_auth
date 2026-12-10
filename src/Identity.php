@@ -165,6 +165,38 @@ final class Identity {
     }
 
     /**
+     * 技术员接单设置：与云上飞扬 App/小程序共用 fy_users 字段。
+     * 只写主业务行的白名单字段；调用方必须先校验 identity.role ∈ {technician,admin}。
+     */
+    public static function updateTechSettings(int $identityId, array $fields): bool {
+        $st = fy_db()->prepare(
+            "SELECT fy_user_id FROM fy_identity_links WHERE identity_id = ? AND is_primary = 1 LIMIT 1");
+        $st->execute([$identityId]);
+        $userId = (int)$st->fetchColumn();
+        if ($userId <= 0) { return false; }
+
+        $sets = [];
+        $vals = [];
+        if (array_key_exists('wants', $fields)) {
+            $wants = strtolower(trim((string)$fields['wants']));
+            if (!in_array($wants, ['a', 'b', 'c', 'd', 'e'], true)) { return false; }
+            $sets[] = 'wants = ?'; $vals[] = $wants;
+        }
+        if (array_key_exists('canDuo', $fields)) {
+            $sets[] = 'canDuo = ?'; $vals[] = !empty($fields['canDuo']) ? 1 : 0;
+        }
+        if (array_key_exists('max_concurrent', $fields)) {
+            $max = (int)$fields['max_concurrent'];
+            if ($max < 1 || $max > 10) { return false; }
+            $sets[] = 'max_concurrent = ?'; $vals[] = $max;
+        }
+        if (!$sets) { return true; }
+        $vals[] = $userId;
+        $st = fy_db()->prepare("UPDATE fy_users SET " . implode(', ', $sets) . " WHERE id = ?");
+        return $st->execute($vals);
+    }
+
+    /**
      * 给 identity 设手机号（绑手机号/注册）。若手机号已被其他 identity 占用 → 并号。
      * 返回存活的 identity_id（可能是原 identity，也可能是吸收方）。
      */

@@ -21,9 +21,9 @@ final class Authorize {
         $cfg = fy_config();
         $raw = bin2hex(random_bytes(32));
         $st = fy_db()->prepare(
-            "INSERT INTO fy_oidc_sessions (session_id, identity_id, auth_method, ip, expires_at)
-             VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))");
-        $st->execute([fy_sha256($raw), $identity['id'], $authMethod, fy_client_ip(), $cfg['session_ttl']]);
+            "INSERT INTO fy_oidc_sessions (session_id, identity_id, auth_method, ip, user_agent, expires_at)
+             VALUES (?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))");
+        $st->execute([fy_sha256($raw), $identity['id'], $authMethod, fy_client_ip(), fy_user_agent(), $cfg['session_ttl']]);
         setcookie(self::COOKIE, $raw, [
             'expires' => time() + $cfg['session_ttl'],
             'path' => '/',
@@ -36,14 +36,20 @@ final class Authorize {
     public static function currentIdentity(): ?array {
         $raw = $_COOKIE[self::COOKIE] ?? '';
         if (!is_string($raw) || !preg_match('/^[0-9a-f]{64}$/', $raw)) { return null; }
+        $hash = fy_sha256($raw);
         $st = fy_db()->prepare(
             "SELECT s.auth_method FROM fy_oidc_sessions s
              WHERE s.session_id = ? AND s.expires_at > NOW() LIMIT 1");
-        $st->execute([fy_sha256($raw)]);
+        $st->execute([$hash]);
         $row = $st->fetch();
         if ($row === false) { return null; }
+        // 会话活跃度：每次带登录态的请求刷新设备信息与最近使用时间
+        $st = fy_db()->prepare(
+            "UPDATE fy_oidc_sessions SET last_used_at = NOW(), user_agent = ? WHERE session_id = ?");
+        $st->execute([fy_user_agent(), $hash]);
         $st = fy_db()->prepare(
             "SELECT i.*, r.role, r.department, r.is_dept_head, u.regtime AS member_since,
+                    u.wants AS tech_wants, u.canDuo AS tech_can_duo, u.max_concurrent AS tech_max_concurrent,
                     s.session_id AS session_hash, s.email_skipped, s.email_bind_sends, s.email_skipped_at
              FROM fy_oidc_sessions s
              JOIN fy_identity i ON i.id = s.identity_id AND i.status='active'
@@ -51,7 +57,7 @@ final class Authorize {
              LEFT JOIN fy_identity_links lp ON lp.identity_id = i.id AND lp.is_primary = 1
              LEFT JOIN fy_users u ON u.id = lp.fy_user_id
              WHERE s.session_id = ? LIMIT 1");
-        $st->execute([fy_sha256($raw)]);
+        $st->execute([$hash]);
         $identity = $st->fetch();
         return $identity === false ? null : $identity;
     }
