@@ -352,7 +352,7 @@ body.center-screen .wrap { width: calc(100% - 48px); max-width: 460px; padding: 
 
 .profile-grid { display: grid; grid-template-columns: minmax(120px, 180px) 1fr;
                 gap: calc(28px * var(--ui-scale)); align-items: start; }
-.profile-avatar { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.profile-avatar { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 .profile-avatar > small { color: var(--dim); }
 .profile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
                   gap: calc(16px * var(--ui-scale)) calc(20px * var(--ui-scale)); }
@@ -435,7 +435,7 @@ select.ef-input { appearance: none; background-image: linear-gradient(45deg, tra
 /* ── 头像点击更换 ── */
 .avatar-click { cursor: pointer; width: calc(68px * var(--ui-scale)); height: calc(68px * var(--ui-scale)); overflow: hidden; }
 .avatar-click:hover .avatar-img, .avatar-click:hover .avatar-char { filter: brightness(1.15); }
-.avatar-hint { font-size: 12px; color: var(--dim); margin-top: 8px; text-align: center; }
+.avatar-hint { font-size: 12px; color: var(--dim); text-align: center; }
 .field-hint { display: block; font-size: 12px; color: var(--dim); margin-top: 4px; line-height: 1.5; }
 
 /* ── 裁剪弹窗 ── */

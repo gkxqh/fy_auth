@@ -258,6 +258,8 @@ final class Account {
 <title>飞扬账号 · 账号中心</title>
 <script>(function(){var t=null;try{t=localStorage.getItem("fy-theme")}catch(e){}if(!t){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}document.documentElement.setAttribute("data-theme",t)})();</script>
 <link rel="stylesheet" href="/assets/fy-ui.css">
+<link rel="stylesheet" href="/assets/cropper/cropper.min.css">
+<script src="/assets/cropper/cropper.min.js"></script>
 <script src="/assets/qrcode.min.js"></script>
 </head>
 <body>
@@ -288,8 +290,8 @@ final class Account {
       <div class="profile-avatar">
         <div class="avatar-click" onclick="document.getElementById('avfile').click()">
 AVATAR_HTML
-          <div class="avatar-hint">点击头像更换</div>
         </div>
+        <div class="avatar-hint">点击修改</div>
         <input type="file" id="avfile" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="onAvatarFile(this)">
         <div class="crop-overlay" id="cropOverlay" style="display:none">
           <div class="crop-card">
@@ -638,7 +640,6 @@ TECH;
         // 锁定态不用输入框：与手机号/邮箱一致的下划线静态样式（学号不可自行修改）
         $studentNoField = $studentNoLocked
             ? '<div class="field static"><span>学号</span><b>' . $studentNoAttr . '</b></div>'
-              . '<small class="field-hint">已登记，由门户绑定或自行填写；修改请联系管理员</small>'
             : '<label class="field"><span>学号</span><input class="ef-input" id="studentNo" maxlength="13" inputmode="numeric" placeholder="13 位数字（选填）">'
               . '<small class="field-hint">首次可自行填写，保存后锁定（门户认领也会自动登记）</small></label>';
         $repl = [
