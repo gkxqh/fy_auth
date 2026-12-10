@@ -67,6 +67,9 @@ return [
         'api_url'    => 'https://api.weixin.qq.com/sns/jscode2session',
     ],
 
+    // 允许经 Bearer 通道回写学号的客户端（aud 白名单）；不在列表里的 token 一律 401
+    'student_no_clients' => ['approval'],
+
     // 首方客户端（App/小程序/网页后端）：机密客户端，secret 走 token 端点直连 grant
     // 标准授权码客户端（后台/积分门户/云盘跳转）：redirect_uris 每行一个，精确匹配
     'default_clients' => [

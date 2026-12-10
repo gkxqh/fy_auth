@@ -28,12 +28,17 @@ final class Verify {
     }
 
     /** @return array|null 身份行（含角色） */
-    public static function identityFromBearer(): ?array {
+    /**
+     * @param string[]|null $allowedAud 非空时只接受这些客户端签发的 token（跨客户端能力收口）
+     * @return array|null 身份行（含角色）
+     */
+    public static function identityFromBearer(?array $allowedAud = null): ?array {
         $hdr = $_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
         if (!is_string($hdr) || stripos($hdr, 'bearer ') !== 0) { return null; }
         $jwt = trim(substr($hdr, 7));
         $claims = self::claimsFromToken($jwt);
         if ($claims === null) { return null; }
+        if ($allowedAud !== null && !in_array((string)($claims['aud'] ?? ''), $allowedAud, true)) { return null; }
         $st = fy_db()->prepare(
             "SELECT i.*, r.role, r.department, r.is_dept_head
              FROM fy_identity i LEFT JOIN fy_identity_role r ON r.identity_id = i.id

@@ -65,7 +65,8 @@ final class Account {
 
     /** POST ?route=account/student_no {student_no} —— Bearer 通道写学号（门户等客户端服务端回写用） */
     public static function setStudentNoBearer(): void {
-        $identity = Verify::identityFromBearer();
+        // 只允许受信任客户端（默认仅志愿积分门户）凭自己的 access_token 回写学号
+        $identity = Verify::identityFromBearer(fy_config()['student_no_clients'] ?? ['approval']);
         if ($identity === null) { fy_json_out(['success' => false, 'message' => 'invalid_token'], 401); }
         $body = fy_json_body();
         if (!array_key_exists('student_no', $body) || !is_string($body['student_no'])) {
