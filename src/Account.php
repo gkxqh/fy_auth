@@ -795,7 +795,7 @@ TECH;
     <div class="ef-sec-title"><span class="en">// FOOTPRINT</span><span class="cn">志愿足迹</span></div>
     <div class="fp-wrap">' . $radar . $heat . '</div>
     <div class="fp-legend"><span><i class="fp-c0"></i>无记录</span><span><i class="fp-c1"></i>少</span><span><i class="fp-c4"></i>多</span><span class="fp-cn-hint"><i class="fp-cn"></i>扣分</span></div>
-    <div class="fp-note">数据来自志愿积分门户 · 每次打开实时刷新 · 悬停方格查看日期与分数</div>
+    <div class="fp-note">数据来自志愿积分系统，仅展示近一年数据</div>
   </div>
         </div>';
         }
