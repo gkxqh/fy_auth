@@ -80,6 +80,7 @@ return [
 
     // 首方客户端（App/小程序/网页后端）：机密客户端，secret 走 token 端点直连 grant
     // 标准授权码客户端（后台/积分门户/云盘跳转）：redirect_uris 每行一个，精确匹配
+    // 公共客户端（无法保管 secret 的原生 App）：confidential=false，authorize 侧强制 PKCE
     'default_clients' => [
         'focapp' => [
             'name' => '云上飞扬 App/网页',
@@ -92,6 +93,11 @@ return [
         'newrepair' => [
             'name' => '飞扬大修 newrepair',
             'confidential' => true,
+        ],
+        'focapp_native' => [
+            'name' => '云上飞扬 App（系统浏览器统一登录，P3）',
+            'confidential' => false,
+            'redirect_uris' => "fyappauth://callback",
         ],
     ],
 ];

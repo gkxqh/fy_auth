@@ -179,6 +179,77 @@ if ($authCode !== '') {
     check($replay['status'] === 400, 'code replay rejected', (string)$replay['status']);
 }
 
+/** authorize GET（带会话 cookie），返回 [status, Location]——公共客户端用例复用 */
+function authorizeGet(string $url, string $jar): array {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true,
+        CURLOPT_RESOLVE => [parse_url($GLOBALS['base'], PHP_URL_HOST) . ':443:' . $GLOBALS['resolve']],
+        CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0,
+        CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar, CURLOPT_TIMEOUT => 20,
+    ]);
+    $raw = (string)curl_exec($ch);
+    $st = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    $loc = preg_match('/^Location:\s*(.+)$/mi', substr($raw, 0, $hs), $m) ? trim($m[1]) : '';
+    curl_close($ch);
+    return [$st, $loc];
+}
+
+echo "== public client (focapp_native) + revoke\n";
+// 公共客户端模拟 App：无 secret，authorize 强制 PKCE，redirect_uri 为自定义 scheme 深链
+$natRedirect = 'fyappauth://callback';
+$verifierN = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
+$challengeN = rtrim(strtr(base64_encode(hash('sha256', $verifierN, true)), '+/', '-_'), '=');
+
+$seed->execute([$phone, hash('sha256', $code)]);
+$vN = http('sms/verify', ['phone' => $phone, 'code' => $code], '', $jar);
+check($vN['status'] === 200 && ($vN['body']['success'] ?? false) === true, 'sms/verify session (native)', (string)$vN['raw']);
+
+[$stN, $locN] = authorizeGet(authorizeUrl([
+    'client_id' => 'focapp_native', 'response_type' => 'code', 'redirect_uri' => $natRedirect,
+    'state' => 'smoke2', 'code_challenge' => $challengeN, 'code_challenge_method' => 'S256',
+]), $jar);
+$authCodeN = '';
+if ($locN !== '' && preg_match('/[?&]code=([^&]+)/', $locN, $m)) { $authCodeN = $m[1]; }
+check($stN === 302 && $authCodeN !== '' && str_starts_with($locN, 'fyappauth://callback'), 'native authorize redirects with code', "status=$stN loc=$locN");
+
+$atN = ''; $rtN = '';
+if ($authCodeN !== '') {
+    // 公共客户端换 token：不带 client_secret
+    $exN = http('token', ['grant_type' => 'authorization_code', 'client_id' => 'focapp_native',
+        'code' => $authCodeN, 'redirect_uri' => $natRedirect, 'code_verifier' => $verifierN]);
+    $atN = (string)($exN['body']['access_token'] ?? '');
+    $rtN = (string)($exN['body']['refresh_token'] ?? '');
+    check($exN['status'] === 200 && $atN !== '' && $rtN !== '', 'public client exchange (no secret)', (string)$exN['raw']);
+    $uN = http('userinfo', null, $atN);
+    check($uN['status'] === 200 && ($uN['body']['sub'] ?? '') === (string)$id, 'native access token works', (string)$uN['status']);
+}
+
+if ($rtN !== '') {
+    // revoke refresh → 整族吊销；后续 refresh 拒绝、同族 access 401
+    $rv = http('revoke', ['token' => $rtN, 'client_id' => 'focapp_native']);
+    check($rv['status'] === 200 && ($rv['body']['revoked'] ?? false) === true, 'revoke returns 200', (string)$rv['raw']);
+    $rN = http('token', ['grant_type' => 'refresh_token', 'client_id' => 'focapp_native', 'refresh_token' => $rtN]);
+    check($rN['status'] === 400, 'revoked refresh rejected', (string)$rN['status']);
+    $uN2 = http('userinfo', null, $atN);
+    check($uN2['status'] === 401, 'family access revoked', (string)$uN2['status']);
+    // access token 自身吊销路径 + 未知 token 恒 200
+    $seed->execute([$phone, hash('sha256', $code)]);
+    $tA = http('token', ['grant_type' => 'fy_sms', 'client_id' => 'focapp_native', 'phone' => $phone, 'code' => $code]);
+    $atA = (string)($tA['body']['access_token'] ?? '');
+    if ($atA !== '') {
+        $rvA = http('revoke', ['token' => $atA, 'client_id' => 'focapp_native']);
+        check($rvA['status'] === 200, 'revoke access_token 200');
+        $uA = http('userinfo', null, $atA);
+        check($uA['status'] === 401, 'revoked access token rejected', (string)$uA['status']);
+    } else {
+        bad('fy_sms on public client', (string)$tA['raw']);
+    }
+    $rvX = http('revoke', ['token' => 'not-a-token', 'client_id' => 'focapp_native']);
+    check($rvX['status'] === 200, 'revoke unknown token still 200', (string)$rvX['status']);
+}
+
 cleanup($pdo);
 @unlink($jar);
 echo "\n== PASS=$pass FAIL=$fail\n";

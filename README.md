@@ -77,6 +77,7 @@ claims：`sub`(identity id) / `nickname` / `campus` / `fy_role`(`user`·`technic
 | 系统 | 接入方式 | 老账号策略 |
 |---|---|---|
 | App/网页（focapp 客户端） | token 直连 grant：`fy_sms` / `fy_qr` / `refresh_token` | verified 手机号种子已并入 |
+| App 系统浏览器统一登录（focapp_native 公共客户端，P3） | 授权码+PKCE，redirect_uri `fyappauth://callback`；App 持 IdP JWT，focapi 靠第零级补丁验签；登出走 `revoke` 端点 | authorize 页手机号自动注册；存量用户经 `fy_identity_links` 解析 |
 | 小程序（fymp 客户端） | grant `fy_wechat_mp`（code2session→绑定） | openid 绑定已种子 |
 | 论坛 Discourse | DiscourseConnect（HMAC SSO，非 OIDC） | 邮箱匹配，少量历史账号手工合并 |
 | 云盘 Cloudreve | 标准 OIDC（关自动注册，仅绑定已有账号） | 用户先老账号登录再关联 |

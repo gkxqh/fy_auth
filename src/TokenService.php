@@ -117,6 +117,61 @@ final class TokenService {
         }
     }
 
+    // ─────────────────────── revoke（RFC 7009 简化版） ───────────────────────
+
+    /**
+     * 令牌吊销：App 退出登录时调用（P3 接入新增）。
+     * - refresh_token：吊销该身份在该客户端的整族令牌（access+refresh，覆盖轮换链）——与重放检测同口径
+     * - access_token（JWT）：按 payload 的 jti 定位库行吊销自身（jti 为 48hex 随机值不可枚举，
+     *   且必须与 client_id 同时命中，库行存在本身即验证）
+     * 未知/无效 token 一律返回 200（RFC 7009：避免 token 探测）
+     */
+    public static function handleRevoke(array $body): void {
+        $client = self::requireClient($body);
+        if ($client === null) { fy_json_out(['error' => 'invalid_client'], 401); }
+        $token = isset($body['token']) && is_string($body['token']) ? $body['token'] : '';
+        if ($token === '') { fy_json_out(['error' => 'invalid_request'], 400); }
+
+        $pdo = fy_db();
+
+        // refresh token → 家族吊销
+        $st = $pdo->prepare(
+            "SELECT identity_id FROM fy_oauth_refresh_tokens
+             WHERE token_hash = ? AND client_id = ? LIMIT 1");
+        $st->execute([fy_sha256($token), $client['client_id']]);
+        $row = $st->fetch();
+        if ($row !== false) {
+            $st = $pdo->prepare(
+                "UPDATE fy_oauth_access_tokens SET revoked = 1
+                 WHERE identity_id = ? AND client_id = ? AND revoked = 0");
+            $st->execute([(int)$row['identity_id'], $client['client_id']]);
+            $st = $pdo->prepare(
+                "UPDATE fy_oauth_refresh_tokens SET revoked = 1
+                 WHERE identity_id = ? AND client_id = ? AND revoked = 0");
+            $st->execute([(int)$row['identity_id'], $client['client_id']]);
+            fy_json_out(['revoked' => true]);
+        }
+
+        // access token（JWT）→ 吊销自身
+        if (substr_count($token, '.') === 2) {
+            $parts = explode('.', $token);
+            $claims = json_decode(fy_b64url_decode($parts[1]) ?: '', true);
+            $jti = is_array($claims) && isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : '';
+            if ($jti !== '') {
+                $st = $pdo->prepare(
+                    "SELECT identity_id FROM fy_oauth_access_tokens
+                     WHERE jti = ? AND client_id = ? LIMIT 1");
+                $st->execute([$jti, $client['client_id']]);
+                if ($st->fetch() !== false) {
+                    $st = $pdo->prepare("UPDATE fy_oauth_access_tokens SET revoked = 1 WHERE jti = ?");
+                    $st->execute([$jti]);
+                }
+            }
+        }
+
+        fy_json_out(['revoked' => true]);
+    }
+
     // ─────────────────────── authorization_code ───────────────────────
 
     private static function grantAuthCode(array $body): void {

@@ -66,6 +66,7 @@ switch ($route) {
             'issuer' => $cfg['issuer'],
             'authorization_endpoint' => $cfg['base_url'] . '/?route=authorize',
             'token_endpoint' => $cfg['base_url'] . '/?route=token',
+            'revocation_endpoint' => $cfg['base_url'] . '/?route=revoke',
             'userinfo_endpoint' => $cfg['base_url'] . '/?route=userinfo',
             'jwks_uri' => $cfg['base_url'] . '/?route=jwks',
             'end_session_endpoint' => $cfg['base_url'] . '/?route=logout',
@@ -88,6 +89,11 @@ switch ($route) {
     case 'token':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'invalid_request'], 405); }
         TokenService::handleToken(fy_json_body());
+        break;
+
+    case 'revoke':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'invalid_request'], 405); }
+        TokenService::handleRevoke(fy_json_body());
         break;
 
     case 'userinfo':
