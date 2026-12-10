@@ -32,7 +32,16 @@ server {
     location ^~ /.well-known/acme-challenge { allow all; root /usr/share/nginx/html; }
 
     # 仅 webroot 一个入口文件，静态无资源
+    # [2026-12-10 P3] 浏览器 CORS 预检放行（OPTIONS→204+头；nginx 静态模块对目录 OPTIONS 返 405，
+    # 会拦掉浏览器换令牌预检。完整回滚 = 删除本 if 块）
     location / {
+        if ($request_method = OPTIONS) {
+            add_header Access-Control-Allow-Origin '*' always;
+            add_header Access-Control-Allow-Headers 'Content-Type, Authorization' always;
+            add_header Access-Control-Allow-Methods 'GET, POST, OPTIONS' always;
+            add_header Access-Control-Max-Age '86400' always;
+            return 204;
+        }
         try_files $uri $uri/ /index.php?$query_string;
     }
 
