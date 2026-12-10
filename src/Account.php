@@ -80,6 +80,94 @@ final class Account {
         return $data;
     }
 
+    /** 积分显示格式：去尾零、-0 归 0 */
+    private static function fmtPts(float $v): string {
+        $s = rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+        if ($s === '' || $s === '-0') { $s = '0'; }
+        return $s;
+    }
+
+    /** 雷达图 SVG（7 轴分类分布；全零时只画轴网，无多边形） */
+    private static function radarSvg(array $categories): string {
+        $n = count($categories);
+        if ($n < 3) { return ''; }
+        $cx = 150; $cy = 118; $r = 80;
+        $max = 0.0;
+        foreach ($categories as $c) { $max = max($max, (float)($c['points'] ?? 0)); }
+        $svg = '<svg class="fp-radar" viewBox="0 0 300 236" role="img" aria-label="分类积分雷达图">';
+        for ($ring = 1; $ring <= 4; $ring++) {
+            $pts = [];
+            for ($i = 0; $i < $n; $i++) {
+                $a = -M_PI / 2 + $i * 2 * M_PI / $n;
+                $pts[] = round($cx + cos($a) * $r * $ring / 4, 1) . ',' . round($cy + sin($a) * $r * $ring / 4, 1);
+            }
+            $svg .= '<polygon class="fp-grid" points="' . implode(' ', $pts) . '"/>';
+        }
+        foreach ($categories as $i => $c) {
+            $a = -M_PI / 2 + $i * 2 * M_PI / $n;
+            $svg .= '<line class="fp-axis" x1="' . $cx . '" y1="' . $cy
+                . '" x2="' . round($cx + cos($a) * $r, 1) . '" y2="' . round($cy + sin($a) * $r, 1) . '"/>';
+            $lx = $cx + cos($a) * ($r + 18);
+            $ly = $cy + sin($a) * ($r + 14);
+            $anchor = abs(cos($a)) < 0.35 ? 'middle' : (cos($a) > 0 ? 'start' : 'end');
+            $svg .= '<text class="fp-lab" x="' . round($lx, 1) . '" y="' . round($ly, 1) . '" text-anchor="' . $anchor . '">'
+                . htmlspecialchars((string)($c['name'] ?? ''), ENT_QUOTES) . '</text>';
+            $v = (float)($c['points'] ?? 0);
+            if ($v != 0.0) {
+                $svg .= '<text class="fp-val" x="' . round($lx, 1) . '" y="' . round($ly + 13, 1) . '" text-anchor="' . $anchor . '">'
+                    . htmlspecialchars(self::fmtPts($v), ENT_QUOTES) . '</text>';
+            }
+        }
+        if ($max > 0.0) {
+            $pts = [];
+            foreach ($categories as $i => $c) {
+                $a = -M_PI / 2 + $i * 2 * M_PI / $n;
+                $v = max(0.0, (float)($c['points'] ?? 0)) / $max;
+                $pts[] = round($cx + cos($a) * $r * $v, 1) . ',' . round($cy + sin($a) * $r * $v, 1);
+            }
+            $svg .= '<polygon class="fp-data" points="' . implode(' ', $pts) . '"><title>各分类积分分布</title></polygon>';
+        }
+        return $svg . '</svg>';
+    }
+
+    /** 热力图 SVG（近 364 天逐日积分方格，周一起列；含原生 title 悬停提示） */
+    private static function heatmapSvg(array $daily): string {
+        $byDate = [];
+        $max = 0.0;
+        foreach ($daily as $d) {
+            $amt = (float)($d['amount'] ?? 0);
+            $byDate[(string)($d['date'] ?? '')] = $amt;
+            $max = max($max, abs($amt));
+        }
+        if (!$byDate) { return '<div class="fp-empty">近一年暂无积分记录</div>'; }
+        $cell = 12; $gap = 3; $top = 4; $left = 4;
+        // UTC「今天」与 SQLite date('now') 同基准；起点回溯 363 天并对齐周一
+        $end = strtotime('today');
+        $start = strtotime('-363 days', $end);
+        $start -= (int)date('N', $start) - 1;
+        $days = (int)floor(($end - $start) / 86400) + 1;
+        $cols = (int)ceil($days / 7);
+        $q = $max / 4;
+        $svg = '<svg class="fp-heat" viewBox="0 0 ' . ($left + $cols * ($cell + $gap)) . ' ' . ($top + 7 * ($cell + $gap))
+            . '" role="img" aria-label="近一年逐日积分热力图">';
+        for ($i = 0; $i < $days; $i++) {
+            $ts = $start + $i * 86400;
+            if ($ts > $end) { break; }
+            $d = date('Y-m-d', $ts);
+            $col = intdiv($i, 7);
+            $row = $i % 7;
+            $v = $byDate[$d] ?? null;
+            $cls = 'fp-c0';
+            if ($v !== null) {
+                $cls = $v < 0 ? 'fp-cn' : ($v > $q * 3 ? 'fp-c4' : ($v > $q * 2 ? 'fp-c3' : ($v > $q ? 'fp-c2' : 'fp-c1')));
+            }
+            $label = $d . ' · ' . ($v === null ? '无记录' : self::fmtPts($v) . ' 分');
+            $svg .= '<rect class="' . $cls . '" x="' . ($left + $col * ($cell + $gap)) . '" y="' . ($top + $row * ($cell + $gap))
+                . '" width="' . $cell . '" height="' . $cell . '" rx="2"><title>' . htmlspecialchars($label, ENT_QUOTES) . '</title></rect>';
+        }
+        return $svg . '</svg>';
+    }
+
     /**
      * 学号写入公共逻辑（账号中心会话 / 门户 Bearer 双通道共用）。
      * 返回 [success, status, message] 或 null=成功；空串 = 清除学号。
@@ -315,6 +403,7 @@ PORTAL_STAT_HTML
         <button type="button" class="ac-item on" data-cat="profile" onclick="switchCat('profile')"><span class="en">// PROFILE</span>个人资料</button>
         <button type="button" class="ac-item" data-cat="security" onclick="switchCat('security')"><span class="en">// SECURITY</span>安全与登录</button>
         <button type="button" class="ac-item" data-cat="services" onclick="switchCat('services')"><span class="en">// SERVICES</span>我的服务</button>
+FOOTPRINT_NAV_HTML
         </div>
         <div class="ac-panels">
         <div class="ac-panel on" id="panel-profile">
@@ -393,6 +482,7 @@ TECH_CARD_HTML
     <div class="ef-row"><span class="no">06</span><span class="body"><b>飞扬云盘</b><small>文件存储</small></span><a class="ef-btn ghost" href="https://pan.feiyang.ac.cn/" target="_blank" rel="noopener">前往</a></div>
   </div>
         </div>
+FOOTPRINT_PANEL_HTML
         </div>
       </div>
 
@@ -691,6 +781,24 @@ TECH;
                 $portalRowSub = '绑定飞扬账号后免密直达';
             }
         }
+        // 志愿足迹面板（雷达 + 热力）：绑定且有结构化数据才渲染入口，降级哲学与摘要一致
+        $portalNavHtml = '';
+        $portalFootprintHtml = '';
+        if (is_array($portal) && !empty($portal['bound'])
+            && isset($portal['categories']) && is_array($portal['categories'])) {
+            $radar = self::radarSvg($portal['categories']);
+            $heat = self::heatmapSvg(is_array($portal['daily'] ?? null) ? $portal['daily'] : []);
+            $portalNavHtml = '<button type="button" class="ac-item" data-cat="footprint" onclick="switchCat(\'footprint\')"><span class="en">// FOOTPRINT</span>志愿足迹</button>';
+            $portalFootprintHtml = '
+        <div class="ac-panel" id="panel-footprint">
+  <div class="ef-sec">
+    <div class="ef-sec-title"><span class="en">// FOOTPRINT</span><span class="cn">志愿足迹 · 近一年</span></div>
+    <div class="fp-wrap">' . $radar . $heat . '</div>
+    <div class="fp-legend"><span><i class="fp-c0"></i>无记录</span><span><i class="fp-c1"></i>少</span><span><i class="fp-c4"></i>多</span><span class="fp-cn-hint"><i class="fp-cn"></i>扣分</span></div>
+    <div class="fp-note">数据来自志愿积分门户 · 每次打开实时刷新 · 悬停方格查看日期与分数</div>
+  </div>
+        </div>';
+        }
         $repl = [
             'AVATAR_HTML'  => $avatarHtml,
             'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
@@ -702,6 +810,8 @@ TECH;
             'SN_FIELD_HTML' => $studentNoField,
             'PORTAL_STAT_HTML' => $portalStatHtml,
             'PORTAL_ROW_SUB' => htmlspecialchars($portalRowSub, ENT_QUOTES),
+            'FOOTPRINT_NAV_HTML' => $portalNavHtml,
+            'FOOTPRINT_PANEL_HTML' => $portalFootprintHtml,
             'SN_LOCKED'    => $studentNoLocked ? 'true' : 'false',
             'SN_INITIAL'   => $studentNoAttr,
             'EMAIL_PLAIN'  => htmlspecialchars($email !== '' ? $email : '未绑定', ENT_QUOTES),
