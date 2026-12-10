@@ -307,7 +307,7 @@ AVATAR_HTML
       <div class="profile-fields">
         <label class="field"><span>用户昵称</span><input class="ef-input" id="nick" value="NICK_ATTR" maxlength="64"></label>
         <label class="field"><span>所在校区</span><select class="ef-input" id="campus">CAMPUS_OPTIONS</select></label>
-        <label class="field"><span>学号</span><input class="ef-input" id="studentNo" value="STUDENT_NO_ATTR" maxlength="13" inputmode="numeric" placeholder="SN_PLACEHOLDER"SN_READONLY><small class="field-hint" id="snHint">SN_HINT</small></label>
+SN_FIELD_HTML
         <div class="field static"><span>手机号</span><b>PHONE_MASKED</b></div>
         <div class="field static"><span>邮箱</span><b>EMAIL_PLAIN</b></div>
       </div>
@@ -423,15 +423,19 @@ function switchCat(cat) {
     }
     async function saveProfile() {
       \$('pm').textContent = '';
-      const sn = \$('studentNo').value.trim();
+      // 锁定态没有 studentNo 输入框 → 键整个不提交（服务端跳过学号逻辑）
+      const snInput = document.getElementById('studentNo');
+      const sn = snInput ? snInput.value.trim() : '';
       // 首次自填学号：弹窗核对（保存后锁定，改错需联系管理员）
       if (sn && !SN_LOCKED && sn !== 'SN_INITIAL' &&
           !confirm('将登记学号 ' + sn + '。\\n保存后不可自行修改或清空，改错需联系管理员。\\n请再次核对每一位数字，确认无误？')) { return; }
-      const profile = await P('?route=account/profile', { nickname: \$('nick').value.trim(), campus: \$('campus').value, student_no: sn });
+      const payload = { nickname: \$('nick').value.trim(), campus: \$('campus').value };
+      if (snInput) payload.student_no = sn;
+      const profile = await P('?route=account/profile', payload);
       if (!profile.body.success) { \$('pm').textContent = profile.body.message || '资料保存失败'; return; }
       if (TECH_SETTINGS) {
         const tech = await P('?route=account/tech_settings', {
-          wants: \$('wants').value,
+          wants: 'abcde'[Number(\$('wants').value)] || 'c',
           canDuo: \$('canDuo').checked ? 1 : 0,
           max_concurrent: Number(\$('maxConcurrent').value)
         });
@@ -631,6 +635,12 @@ TECH;
         $studentNoRaw = trim((string)($identity['student_no'] ?? ''));
         $studentNoLocked = $studentNoRaw !== '';
         $studentNoAttr = htmlspecialchars($studentNoRaw, ENT_QUOTES);
+        // 锁定态不用输入框：与手机号/邮箱一致的下划线静态样式（学号不可自行修改）
+        $studentNoField = $studentNoLocked
+            ? '<div class="field static"><span>学号</span><b>' . $studentNoAttr . '</b></div>'
+              . '<small class="field-hint">已登记，由门户绑定或自行填写；修改请联系管理员</small>'
+            : '<label class="field"><span>学号</span><input class="ef-input" id="studentNo" maxlength="13" inputmode="numeric" placeholder="13 位数字（选填）">'
+              . '<small class="field-hint">首次可自行填写，保存后锁定（门户认领也会自动登记）</small></label>';
         $repl = [
             'AVATAR_HTML'  => $avatarHtml,
             'NICK_ATTR'    => htmlspecialchars($nick, ENT_QUOTES),
@@ -639,12 +649,7 @@ TECH;
             'CREATED'      => htmlspecialchars($memberSince, ENT_QUOTES),
             'CAMPUS_OPTIONS' => $campusOptions,
             'PHONE_MASKED' => htmlspecialchars($phoneMasked, ENT_QUOTES),
-            'STUDENT_NO_ATTR' => $studentNoAttr,
-            'SN_READONLY'  => $studentNoLocked ? ' readonly' : '',
-            'SN_PLACEHOLDER' => $studentNoLocked ? '' : '13 位数字（选填）',
-            'SN_HINT'      => $studentNoLocked
-                ? '已登记，由门户绑定或自行填写；修改请联系管理员'
-                : '首次可自行填写，保存后锁定（门户认领也会自动登记）',
+            'SN_FIELD_HTML' => $studentNoField,
             'SN_LOCKED'    => $studentNoLocked ? 'true' : 'false',
             'SN_INITIAL'   => $studentNoAttr,
             'EMAIL_PLAIN'  => htmlspecialchars($email !== '' ? $email : '未绑定', ENT_QUOTES),
