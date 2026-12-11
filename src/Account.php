@@ -25,7 +25,7 @@ final class Account {
 
     /** POST ?route=account/profile {nickname, campus} —— 资料修改（白名单键走 updateProfile） */
     public static function updateProfile(): void {
-        $identity = Authorize::currentIdentity();
+        $identity = Authorize::currentIdentityApi();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
         $body = fy_json_body();
         $fields = [];
@@ -248,7 +248,7 @@ final class Account {
 
     /** POST ?route=account/avatar —— 头像上传（multipart file 字段名 file） */
     public static function avatarUpload(): void {
-        $identity = Authorize::currentIdentity();
+        $identity = Authorize::currentIdentityApi();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
         if (!isset($_FILES['file'])) { fy_json_out(['success' => false, 'message' => '未收到文件'], 400); }
         try {
@@ -262,7 +262,7 @@ final class Account {
 
     /** POST ?route=account/sessions_revoke —— 退出所有设备（含本会话） */
     public static function sessionsRevoke(): void {
-        $identity = Authorize::currentIdentity();
+        $identity = Authorize::currentIdentityApi();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
         Authorize::clearSession();
         Identity::revokeAll((int)$identity['id']);
@@ -271,7 +271,7 @@ final class Account {
 
     /** POST ?route=account/tech_settings —— 技术员接单设置（与 App/小程序同一批 fy_users 字段） */
     public static function updateTechSettings(): void {
-        $identity = Authorize::currentIdentity();
+        $identity = Authorize::currentIdentityApi();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
         if (!in_array((string)($identity['role'] ?? 'user'), ['technician', 'admin'], true)) {
             fy_json_out(['success' => false, 'status' => 'forbidden'], 403);
@@ -289,7 +289,7 @@ final class Account {
 
     /** POST ?route=account/sessions —— 已登录设备列表 */
     public static function sessions(): void {
-        $identity = Authorize::currentIdentity();
+        $identity = Authorize::currentIdentityApi();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
         $st = fy_db()->prepare(
             "SELECT session_id, ip, user_agent, auth_method, created_at, last_used_at
@@ -314,7 +314,7 @@ final class Account {
 
     /** POST ?route=account/sessions_revoke_one —— 下线指定设备（会话 id 前 12 位） */
     public static function sessionRevoke(): void {
-        $identity = Authorize::currentIdentity();
+        $identity = Authorize::currentIdentityApi();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
         $body = fy_json_body();
         $id = isset($body['id']) && is_string($body['id']) ? strtolower(trim($body['id'])) : '';
@@ -324,6 +324,47 @@ final class Account {
         $st->execute([(int)$identity['id'], $id . '%']);
         if ($st->rowCount() === 0) { fy_json_out(['success' => false, 'status' => 'not_found'], 404); }
         fy_json_out(['success' => true]);
+    }
+
+    /** POST ?route=account/summary —— App 账号信息聚合（会话/Bearer 双通道）。
+     *  云上飞扬 App「我的」原生内嵌账号中心用：一次拿到资料、邮箱、头像、
+     *  技术员接单设置与通行密钥数量，省去多次往返。 */
+    public static function summary(): void {
+        $identity = Authorize::currentIdentityApi();
+        if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
+        $id = (int)$identity['id'];
+        $email = (string)($identity['email'] ?? '');
+        $st = fy_db()->prepare(
+            "SELECT COUNT(*) AS c FROM fy_identity_passkeys WHERE identity_id = ?");
+        $st->execute([$id]);
+        $passkeyRow = $st->fetch();
+        $wants = (string)($identity['tech_wants'] ?? 'c');
+        if (!in_array($wants, ['a', 'b', 'c', 'd', 'e'], true)) { $wants = 'c'; }
+        $avatarKey = trim((string)($identity['avatar'] ?? ''));
+        fy_json_out([
+            'success' => true,
+            'identity' => [
+                'id'            => $id,
+                'nickname'      => (string)($identity['nickname'] ?? ''),
+                'campus'        => (string)($identity['campus'] ?? ''),
+                'phone_masked'  => (string)($identity['phone'] ?? '') !== ''
+                    ? substr((string)$identity['phone'], 0, 3) . '****' . substr((string)$identity['phone'], -4)
+                    : '',
+                'email'         => $email !== '' ? $email : null,
+                'student_no'    => (string)($identity['student_no'] ?? '') !== ''
+                    ? (string)$identity['student_no'] : null,
+                'avatar_url'    => $avatarKey !== '' ? Qiniu::avatarLink($avatarKey) : null,
+                'role'          => (string)($identity['role'] ?? 'user'),
+                'department'    => (string)($identity['department'] ?? '无'),
+                'member_since'  => substr((string)($identity['member_since'] ?? $identity['created_at'] ?? ''), 0, 10),
+            ],
+            'passkey_count' => (int)($passkeyRow['c'] ?? 0),
+            'tech' => [
+                'wants'          => $wants,
+                'can_duo'        => (int)($identity['tech_can_duo'] ?? 0) === 1,
+                'max_concurrent' => max(1, min(10, (int)($identity['tech_max_concurrent'] ?? 1))),
+            ],
+        ]);
     }
 
     /** 把 User-Agent 归纳成设备类型 + 浏览器 */

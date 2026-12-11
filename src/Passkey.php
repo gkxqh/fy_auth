@@ -388,7 +388,7 @@ HTML;
         exit;
     }
     public static function list(): void {
-        $identity = Authorize::currentIdentity();
+        $identity = Authorize::currentIdentityApi();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
         $st = fy_db()->prepare(
             "SELECT id, name, aaguid, backup_eligible, last_used_at, created_at
@@ -399,7 +399,7 @@ HTML;
 
     /** POST ?route=passkey/delete {id} —— 仅自己的凭据 */
     public static function delete(): void {
-        $identity = Authorize::currentIdentity();
+        $identity = Authorize::currentIdentityApi();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
         $body = fy_json_body();
         $id = isset($body['id']) && is_numeric($body['id']) ? (int)$body['id'] : 0;

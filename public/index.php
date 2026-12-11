@@ -184,6 +184,7 @@ switch ($route) {
     case 'account/sessions':
     case 'account/sessions_revoke':
     case 'account/sessions_revoke_one':
+    case 'account/summary':
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') { fy_json_out(['error' => 'method'], 405); }
         $map = [
             'account/profile' => 'updateProfile',
@@ -192,6 +193,7 @@ switch ($route) {
             'account/sessions_revoke' => 'sessionsRevoke',
             'account/sessions_revoke_one' => 'sessionRevoke',
             'account/logout' => 'logout',
+            'account/summary' => 'summary',
         ];
         Account::{$map[$route]}();
         break;

@@ -62,6 +62,34 @@ final class Authorize {
         return $identity === false ? null : $identity;
     }
 
+    /** AJAX/JSON 通道身份：网页会话 Cookie 优先，回退 Bearer（IdP JWT / App 30 天 token）。
+     *  仅供 ?route=account/*、email 绑定等 JSON 端点使用；页面渲染与登出仍走会话。
+     *  Bearer 通道把 App 存量 token 经 fy_identity_links 映射到飞扬身份，
+     *  使「云上飞扬」App 可以原生调用账号中心接口（原生全内嵌，见 App account_page）。 */
+    public static function currentIdentityApi(): ?array {
+        $identity = self::currentIdentity();
+        if ($identity !== null) { return $identity; }
+        $id = Verify::identityFromBearerOrLegacy();
+        if ($id === null) { return null; }
+        return self::hydrateIdentity((int)$id['id']);
+    }
+
+    /** 按身份 id 取带展示字段的完整行（与 currentIdentity 的 JOIN 同构，缺会话字段）。 */
+    public static function hydrateIdentity(int $identityId): ?array {
+        $st = fy_db()->prepare(
+            "SELECT i.*, r.role, r.department, r.is_dept_head,
+                    u.regtime AS member_since,
+                    u.wants AS tech_wants, u.canDuo AS tech_can_duo, u.max_concurrent AS tech_max_concurrent
+             FROM fy_identity i
+             LEFT JOIN fy_identity_role r ON r.identity_id = i.id
+             LEFT JOIN fy_identity_links lp ON lp.identity_id = i.id AND lp.is_primary = 1
+             LEFT JOIN fy_users u ON u.id = lp.fy_user_id
+             WHERE i.id = ? AND i.status='active' LIMIT 1");
+        $st->execute([$identityId]);
+        $row = $st->fetch();
+        return $row === false ? null : $row;
+    }
+
     public static function clearSession(): void {
         $raw = $_COOKIE[self::COOKIE] ?? '';
         if (is_string($raw) && preg_match('/^[0-9a-f]{64}$/', $raw)) {
@@ -176,7 +204,7 @@ final class Authorize {
         $email = isset($body['email']) && is_string($body['email']) ? $body['email'] : '';
         $purpose = isset($body['purpose']) && is_string($body['purpose']) ? $body['purpose'] : 'login';
         // bind 用途要求已登录（防未认证者对他人邮箱滥发）
-        $identity = $purpose === 'bind' ? self::currentIdentity() : null;
+        $identity = $purpose === 'bind' ? self::currentIdentityApi() : null;
         if ($purpose === 'bind' && $identity === null) {
             fy_json_out(['success' => false, 'status' => 'unauthorized'], 401);
         }
@@ -227,7 +255,7 @@ final class Authorize {
 
     /** 绑定邮箱到当前登录会话（强制绑定状态机的落点）；验证码 purpose=bind */
     public static function emailBind(): void {
-        $identity = self::currentIdentity();
+        $identity = self::currentIdentityApi();
         if ($identity === null) { fy_json_out(['success' => false, 'status' => 'unauthorized'], 401); }
         $body = fy_json_body();
         $email = EmailAuth::normalize(isset($body['email']) && is_string($body['email']) ? $body['email'] : '');
